@@ -16,9 +16,13 @@ the edit link at the foot of a page opens it in place: type on top,
 see it rendered below. a red link opens the editor on the missing page.
 
 nothing is ever overwritten. every save is a new version, and every
-version keeps its own address. the loom link at the foot of a page
-shows all of them as a tree. open any version to read it, fork it into
-a new branch, or make it the main one again.
+version keeps its own address. the versions link at the foot of a page
+shows all of them as a tree, and the loom link shows every page's tree
+at once. open any version to read it, fork it into a new branch, or
+make it the main one again.
+
+the frame around every page is a page too: [[template]]. edit it and
+the whole site changes, and the old frame stays in its versions.
 
 blocks open with three braces and a word at the start of a line, and
 close with three braces on their own line:

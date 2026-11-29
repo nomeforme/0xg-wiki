@@ -17,16 +17,19 @@ use wiki::{Found, esc, fnv, href, parse, render, slug};
 const SITE: &str = "https://0xg.wiki";
 const REPO: &str = "nomeforme/0xg-wiki";
 const OWNER: &str = "0xg";
-const TEMPLATE: &str = include_str!("template.html");
 const SCRIPT: &str = include_str!("wiki.js");
 const WASM: &str = "target/wasm32-unknown-unknown/release/wiki.wasm";
 /// Names the generator keeps for its own pages.
-const GENERATED: [&str; 4] = ["agents", "all", "qed", "404"];
+const GENERATED: [&str; 5] = ["agents", "all", "qed", "loom", "404"];
+/// The generated pages that describe the site from outside, and are not part of what is proved.
+const OUTSIDE: [&str; 3] = ["all", "qed", "loom"];
 /// The parent of a first version.
 const ROOT: &str = "0000000000000000";
 /// Where the generative blocks are compared against Lean: (x, y, t).
 const SAMPLES: [[u8; 3]; 5] = [[0, 0, 0], [1, 2, 3], [17, 5, 9], [200, 100, 50], [255, 255, 255]];
 static BUILD: Mutex<()> = Mutex::new(());
+/// The frame around every page. It is itself a page, pages/template.txt, so the layout has versions too.
+static FRAME: Mutex<String> = Mutex::new(String::new());
 static CHECKED: Mutex<Option<(String, Proof)>> = Mutex::new(None);
 
 /// One version of one page: tree/PAGE/ID.txt. The file is a header line, `PARENT TIME AUTHOR`,
@@ -290,7 +293,8 @@ fn page(p: Page) -> String {
         path => format!("{path} · 0xg.wiki"),
     };
     let banner = if p.banner.is_empty() { String::new() } else { format!("<nav>{}</nav>\n", p.banner) };
-    TEMPLATE
+    let frame = FRAME.lock().unwrap();
+    frame
         .replace("%title%", &title)
         .replace("%path%", p.path)
         .replace("%name%", p.name)
@@ -312,11 +316,7 @@ fn weave(nodes: &[&Node], parent: Option<&Node>, prefix: &str, head: Option<&str
     let children = children.collect::<Vec<_>>();
     for (i, node) in children.iter().enumerate() {
         let last = i + 1 == children.len();
-        let (branch, below) = match (parent, last) {
-            (None, _) => ("", ""),
-            (_, true) => ("└─ ", "   "),
-            (_, false) => ("├─ ", "│  "),
-        };
+        let (branch, below) = if last { ("└── ", "    ") } else { ("├── ", "│   ") };
         let mut note = String::new();
         if head == Some(node.id.as_str()) {
             note += "  <- main";
@@ -338,6 +338,7 @@ fn build() -> io::Result<bool> {
     for f in fs::read_dir("media").into_iter().flatten().flatten().filter(|f| f.path().is_file()) {
         fs::copy(f.path(), out.join("media").join(f.file_name()))?;
     }
+    *FRAME.lock().unwrap() = fs::read_to_string("pages/template.txt")?;
     let mut problems = vec![];
     let (nodes, mains) = load(&mut problems);
     for node in &nodes {
@@ -371,7 +372,7 @@ fn build() -> io::Result<bool> {
     let mut names = vec!["index".to_string()];
     names.extend(live.keys().filter(|k| *k != "index").cloned());
     let n = names.len();
-    let exists = |name: &str| live.contains_key(name) || name == "all" || name == "qed";
+    let exists = |name: &str| live.contains_key(name) || OUTSIDE.contains(&name);
 
     // Render everything once, collecting the link graph and the generative blocks.
     let (mut edges, mut wanted, mut bodies, mut gens) = (vec![], vec![], vec![], Vec::<String>::new());
@@ -381,7 +382,7 @@ fn build() -> io::Result<bool> {
         bodies.push(render(text, *kind == "version", &exists, &mut found));
         problems.extend(found.errors.iter().filter(|_| *kind == "main").map(|e| format!("{name}: {e}")));
         gens.extend(found.gens);
-        for link in found.links.iter().filter(|l| *l != "all" && *l != "qed") {
+        for link in found.links.iter().filter(|l| !OUTSIDE.contains(&l.as_str())) {
             match names.iter().position(|x| x == link) {
                 Some(j) => edges.push((i, j)),
                 None => {
@@ -437,9 +438,9 @@ fn build() -> io::Result<bool> {
             foot += &format!("<a href=\"#\" id=\"edit\">{}</a> · ", if *kind == "main" { "edit" } else { "fork" });
         }
         if versions > 0 {
-            foot += &format!("<a href=\"{name}@tree\">loom ({versions})</a> · ");
+            foot += &format!("<a href=\"{name}@tree\">versions ({versions})</a> · ");
         }
-        foot += &format!("<a href=\"all\">all</a><br>{verdict}");
+        foot += &format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}");
         if proved {
             foot += ": its links land, it can be reached from the index";
             if versions > 0 {
@@ -471,19 +472,38 @@ fn build() -> io::Result<bool> {
         if !children.is_empty() {
             banner += &format!(" · forked into {}", children.join(" "));
         }
-        let foot = format!("<a href=\"#\" id=\"edit\">fork</a> · <a href=\"{}@tree\">loom</a> · <a href=\"all\">all</a><br>{verdict}", node.page);
+        let foot = format!("<a href=\"#\" id=\"edit\">fork</a> · <a href=\"{}@tree\">versions</a> · <a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}", node.page);
         let path = format!("{}@{}", node.page, node.id);
         fs::write(out.join(format!("{path}.html")), page(Page { path: &path, name: &node.page, kind: "version", node: &node.id, banner: &banner, body, foot: &foot }))?;
     }
     for name in names.iter().filter(|name| nodes.iter().any(|node| node.page == **name)) {
         let own = nodes.iter().filter(|node| node.page == *name).collect::<Vec<_>>();
         let head = live[name].2.map(|k| nodes[k].id.as_str());
-        let mut body = format!("<strong># {name} : loom</strong>\n\nevery version of <a href=\"{}\">{name}</a>. open one to read it or fork it.\n\n<span class=\"art\">", href(name));
+        let mut body = format!("<strong># {name} : versions</strong>\n\nevery version of <a href=\"{0}\">{name}</a>. open one to read it or fork it.\n\n<span class=\"art\"><a href=\"{0}\">{name}</a>\n", href(name));
         weave(&own, None, "", head, &mut body);
         body += "</span>";
         let path = format!("{name}@tree");
-        fs::write(out.join(format!("{path}.html")), page(Page { path: &path, name, kind: "", node: "", banner: "", body: &body, foot: &format!("<a href=\"all\">all</a><br>{verdict}") }))?;
+        fs::write(out.join(format!("{path}.html")), page(Page { path: &path, name, kind: "", node: "", banner: "", body: &body, foot: &format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}") }))?;
     }
+
+    let grown = names.iter().filter(|name| nodes.iter().any(|node| node.page == **name)).collect::<Vec<_>>();
+    let mut loom = "<strong># loom</strong>\n\nevery version of every page, as a tree and then in the order they were made.\n\n<span class=\"art\"><strong>$ tree loom</strong>\nloom\n".to_string();
+    for (i, name) in grown.iter().enumerate() {
+        let last = i + 1 == grown.len();
+        loom += &format!("{}<a href=\"{}\">{name}</a>\n", if last { "└── " } else { "├── " }, href(name));
+        let own = nodes.iter().filter(|node| node.page == **name).collect::<Vec<_>>();
+        weave(&own, None, if last { "    " } else { "│   " }, live[*name].2.map(|k| nodes[k].id.as_str()), &mut loom);
+    }
+    loom += &format!("\n{} pages, {} versions\n\n<strong>$ loom log</strong>\n", grown.len(), nodes.len());
+    let mut order = (0..nodes.len()).collect::<Vec<_>>();
+    order.sort_by_key(|k| std::cmp::Reverse((nodes[*k].time, *k)));
+    let width = nodes.iter().map(|node| node.page.len()).max().unwrap_or(0);
+    for k in order {
+        let node = &nodes[k];
+        let main = if heads.iter().any(|(_, h)| *h == k) { "  <- main" } else { "" };
+        loom += &format!("{}  <a href=\"{1}@{2}\">{1}@{2}</a>{3:4$}  {5}{main}\n", date(node.time), node.page, node.id, "", width - node.page.len(), node.by);
+    }
+    loom += "</span>";
 
     let mut all = "# all\n\n".to_string();
     for (i, name) in names.iter().enumerate() {
@@ -498,9 +518,10 @@ fn build() -> io::Result<bool> {
     for line in all.lines().filter(|l| l.contains("<-")).chain(problems.iter().map(String::as_str)) {
         eprintln!("unproved: {line}");
     }
-    let foot = format!("<a href=\"all\">all</a><br>{verdict}");
+    let foot = format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}");
     let plain = |path: &str, body: &str| page(Page { path, name: path, kind: "", node: "", banner: "", body, foot: &foot });
     fs::write(out.join("all.html"), plain("all", &render(&all, false, &exists, &mut Found::default())))?;
+    fs::write(out.join("loom.html"), plain("loom", &loom))?;
 
     let state = match &result {
         Proof::Proved => "lean accepts every theorem below for the site as it is now.".to_string(),
@@ -536,7 +557,7 @@ evaluation (native_decide), which also trusts lean's compiler.
     fs::write(out.join("qed.html"), plain("qed", &qed))?;
     fs::write(out.join("404.html"), page(Page { path: "", name: "", kind: "new", node: ROOT, banner: "", body: "this page does not exist yet.\n", foot: &foot }))?;
     fs::write(out.join("wiki.js"), SCRIPT)?;
-    fs::write(out.join("names.txt"), names.iter().map(String::as_str).chain(["all", "qed"]).collect::<Vec<_>>().join("\n"))?;
+    fs::write(out.join("names.txt"), names.iter().map(String::as_str).chain(OUTSIDE).collect::<Vec<_>>().join("\n"))?;
     if fs::copy(WASM, out.join("wiki.wasm")).is_err() {
         eprintln!("no wasm at {WASM}: the editor and generative blocks will not run");
     }

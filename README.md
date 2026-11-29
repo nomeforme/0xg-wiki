@@ -16,7 +16,7 @@ Needs Rust with the wasm target (`rustup target add wasm32-unknown-unknown`) and
 - `tree/PAGE/ID.txt` is every version of every page, yours and anyone else's. These files are
   never edited. `tree/PAGE/main` names the version the page shows.
 - `media/` holds pictures and video.
-- `src/template.html` is the frame around every page: colours, fonts, header, footer.
+- `pages/template.txt` is the frame around every page: colours, fonts, header, footer. It is a page like any other, so the layout has versions too.
 - `src/lib.rs` is the renderer, the generated-block language and the version hash. It is compiled
   twice: into the generator, and to wasm for the browser.
 - `src/main.rs` is the generator, the proof writer and the preview server.
