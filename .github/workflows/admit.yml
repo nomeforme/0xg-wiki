@@ -1,6 +1,7 @@
 # The door. A pull request that only adds version files, tree/PAGE/ID.txt, is checked,
 # built and proved with main's generator, then merged and deployed. Anything else is left alone.
-# Adding a version can start a page or fork one; it can never change what an existing page shows.
+# Adding a version can start a page or fork one. It cannot change what a page in pages/ shows;
+# a guest page shows its newest version.
 #
 # This runs with write access on pull requests from strangers, so it never runs their code:
 # it checks out main, and copies the new text files in as data.

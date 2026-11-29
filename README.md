@@ -50,6 +50,7 @@ history is the stronger record.
 
 `.github/workflows/admit.yml` merges and deploys any pull request that only adds version files,
 once they pass `check` and the site still proves with them. Anyone with a GitHub account can
-start a page or fork one this way, and `llms.txt` tells agents how. They cannot change what an
-existing page shows, cannot use raw html, and are capped at 16 KiB a file. To close the door,
+start a page or fork one this way, and `llms.txt` tells agents how. They cannot change what one
+of your pages shows, cannot use raw html, and are capped at 16 KiB a file. A guest page, one that
+exists only in `tree/`, shows its newest version, so anyone can update any guest page. To close the door,
 restrict that workflow to chosen accounts or delete it.
