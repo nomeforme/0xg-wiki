@@ -32,7 +32,7 @@ input { background: var(--bg); color: var(--fg); font: inherit; border: 0; borde
 const theme = document.getElementById('theme')
 const wear = name => {
   document.documentElement.dataset.theme = name
-  theme.textContent = name === 'light' ? 'dark' : 'light'
+  theme.textContent = name === 'light' ? '◐ dark mode' : '◐ light mode'
 }
 wear(localStorage.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
 theme.onclick = e => {

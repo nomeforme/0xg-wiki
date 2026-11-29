@@ -1,0 +1,46 @@
+190002ff7857f0e6 1795989376 0xg
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%title%</title>
+<link rel="icon" href="media/0xg.png">
+<style>
+:root { color-scheme: dark; --bg: #0c0c0c; --fg: #cfcabb; --dim: #6f6a5c; --link: #e8b04a; --new: #d0573f; --hi: #f4efe0 }
+:root[data-theme=light] { color-scheme: light; --bg: #f3eee0; --fg: #2b2820; --dim: #8b8572; --link: #9a5a06; --new: #b3391f; --hi: #000 }
+body { background: var(--bg); color: var(--fg); font: 15px/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; margin: 0; padding: 2ch }
+header, nav, main, footer, textarea { max-width: 88ch; margin: 0 auto }
+header, nav, footer { color: var(--dim) }
+nav { display: block; white-space: pre-wrap }
+main { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 1.5em }
+.art { display: block; white-space: pre; overflow-x: auto; line-height: 1.2 }
+.anim > span { display: none }
+.anim > span.on { display: block }
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; color: var(--dim); opacity: .45; pointer-events: none; user-select: none }
+a { color: var(--link); text-decoration: none }
+a:hover { background: var(--link); color: var(--bg) }
+a.new, .new { color: var(--new) }
+strong { color: var(--hi) }
+img, video { max-width: 100%; vertical-align: bottom }
+textarea { display: block; box-sizing: border-box; width: 100%; min-height: 45vh; margin-top: 1.5em; margin-bottom: .5em; padding: 1ch; background: var(--bg); color: var(--fg); font: inherit; border: 1px solid var(--dim); outline: none; resize: vertical }
+input { background: var(--bg); color: var(--fg); font: inherit; border: 0; border-bottom: 1px solid var(--dim); outline: none; width: 14ch }
+#theme { float: right }
+::selection { background: var(--link); color: var(--bg) }
+</style>
+<header><a href="./">0xg.wiki</a>:~/%path%$ <a href="#" id="theme"></a></header>
+<script>
+// Light or dark: your last choice on this site, or else what your system prefers.
+const theme = document.getElementById('theme')
+const wear = name => {
+  document.documentElement.dataset.theme = name
+  theme.textContent = name === 'light' ? '◐ dark mode' : '◐ light mode'
+}
+wear(localStorage.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
+theme.onclick = e => {
+  e.preventDefault()
+  wear(localStorage.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+}
+</script>
+%banner%<main data-name="%name%" data-kind="%kind%" data-node="%node%" data-repo="%repo%">%body%</main>
+<footer>%foot%</footer>
+<script type="module" src="wiki.js"></script>
