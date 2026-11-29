@@ -21,7 +21,8 @@ pub fn fnv(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-// Generative blocks: one expression over x, y (the cell) and t (the frame), in 8-bit arithmetic.
+// Generative blocks: one expression over x, y (the cell), t (the frame) and p (the brightness of
+// the block's picture at that cell, or 0 without one), in 8-bit arithmetic.
 // Every value is 0..=255 and every operation wraps, so an expression always terminates and
 // always has a value. `lean` writes the same expression as a Lean definition.
 
@@ -79,9 +80,9 @@ impl Parser<'_> {
                 self.depth -= 1;
                 Ok(inner)
             }
-            Some(c @ (b'x' | b'y' | b't')) => {
+            Some(c @ (b'x' | b'y' | b't' | b'p')) => {
                 self.at += 1;
-                Ok(Expr::Var(match c { b'x' => 0, b'y' => 1, _ => 2 }))
+                Ok(Expr::Var(match c { b'x' => 0, b'y' => 1, b't' => 2, _ => 3 }))
             }
             Some(c) if c.is_ascii_digit() => {
                 let start = self.at;
@@ -108,7 +109,7 @@ pub fn parse(src: &str) -> Result<Expr, String> {
 }
 
 impl Expr {
-    pub fn eval(&self, vars: [u8; 3]) -> u8 {
+    pub fn eval(&self, vars: [u8; 4]) -> u8 {
         match self {
             Expr::Num(n) => *n,
             Expr::Var(i) => vars[*i],
@@ -137,7 +138,7 @@ impl Expr {
     pub fn lean(&self) -> String {
         match self {
             Expr::Num(n) => n.to_string(),
-            Expr::Var(i) => ["x", "y", "t"][*i].to_string(),
+            Expr::Var(i) => ["x", "y", "t", "p"][*i].to_string(),
             Expr::Bin(op, a, b) => {
                 let (a, b) = (a.lean(), b.lean());
                 match *op {
@@ -161,15 +162,18 @@ impl Expr {
 }
 
 /// One frame: each cell's value picks a character from the ramp, dark to bright.
-pub fn frame(expr: &Expr, ramp: &str, w: u32, h: u32, t: u32) -> String {
+/// `picture` is one brightness per cell, row by row, or empty.
+pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], w: u32, h: u32, t: u32) -> String {
     let ramp: Vec<char> = if ramp.is_empty() { RAMP } else { ramp }.chars().collect();
     let mut out = String::new();
-    for y in 0..h.clamp(1, 512) {
+    let (w, h) = (w.clamp(1, 512), h.clamp(1, 512));
+    for y in 0..h {
         if y > 0 {
             out.push('\n');
         }
-        for x in 0..w.clamp(1, 512) {
-            out.push(ramp[expr.eval([x as u8, y as u8, t as u8]) as usize * ramp.len() / 256]);
+        for x in 0..w {
+            let p = if picture.len() == (w * h) as usize { picture[(y * w + x) as usize] } else { 0 };
+            out.push(ramp[expr.eval([x as u8, y as u8, t as u8, p]) as usize * ramp.len() / 256]);
         }
     }
     out
@@ -249,15 +253,17 @@ pub fn render(text: &str, guest: bool, place: &dyn Fn(&str) -> Option<String>, f
                     let (w, h) = if kind == "bg" { (160, 60) } else { (w.clamp(1, 256), h.clamp(1, 256)) };
                     let ms = args.next().and_then(|a| a.parse::<u32>().ok()).unwrap_or(100).max(30);
                     let ramp = args.next().unwrap_or(RAMP).replace('_', " ");
+                    // A picture from media/, by plain file name: its brightness becomes p, and its colours the block's.
+                    let picture = args.next().filter(|f| f.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))).unwrap_or("");
                     let src = body.join(" ").trim().to_string();
                     match parse(&src) {
                         Ok(expr) => {
                             let class = if kind == "bg" { "art gen bg" } else { "art gen" };
                             out += &format!(
-                                "<span class=\"{class}\" data-w=\"{w}\" data-h=\"{h}\" data-ms=\"{ms}\" data-ramp=\"{}\" data-expr=\"{}\">{}</span>",
+                                "<span class=\"{class}\" data-w=\"{w}\" data-h=\"{h}\" data-ms=\"{ms}\" data-pic=\"{picture}\" data-ramp=\"{}\" data-expr=\"{}\">{}</span>",
                                 esc(&ramp),
                                 esc(&src),
-                                esc(&frame(&expr, &ramp, w, h, 0))
+                                esc(&frame(&expr, &ramp, &[], w, h, 0))
                             );
                             found.gens.push(src);
                         }
@@ -290,9 +296,12 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
     Box::into_raw(vec![0u8; len].into_boxed_slice()) as *mut u8
 }
 
+unsafe fn take_bytes(ptr: *mut u8, len: usize) -> Box<[u8]> {
+    unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) }
+}
+
 unsafe fn take(ptr: *mut u8, len: usize) -> String {
-    let bytes = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) };
-    String::from_utf8_lossy(&bytes).into_owned()
+    String::from_utf8_lossy(&unsafe { take_bytes(ptr, len) }).into_owned()
 }
 
 fn give(result: String) -> *const u8 {
@@ -311,9 +320,9 @@ pub unsafe extern "C" fn render_page(text: *mut u8, text_len: usize, names: *mut
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gen_frame(expr: *mut u8, expr_len: usize, ramp: *mut u8, ramp_len: usize, w: u32, h: u32, t: u32) -> *const u8 {
-    let (expr, ramp) = unsafe { (take(expr, expr_len), take(ramp, ramp_len)) };
-    give(parse(&expr).map(|e| frame(&e, &ramp, w, h, t)).unwrap_or_default())
+pub unsafe extern "C" fn gen_frame(expr: *mut u8, expr_len: usize, ramp: *mut u8, ramp_len: usize, picture: *mut u8, picture_len: usize, w: u32, h: u32, t: u32) -> *const u8 {
+    let (expr, ramp, picture) = unsafe { (take(expr, expr_len), take(ramp, ramp_len), take_bytes(picture, picture_len)) };
+    give(parse(&expr).map(|e| frame(&e, &ramp, &picture, w, h, t)).unwrap_or_default())
 }
 
 #[unsafe(no_mangle)]

@@ -7,6 +7,10 @@
 <style>
 :root { color-scheme: dark; --bg: #0c0c0c; --fg: #cfcabb; --dim: #6f6a5c; --link: #e8b04a; --new: #d0573f; --hi: #f4efe0 }
 :root[data-theme=light] { color-scheme: light; --bg: #f3eee0; --fg: #2b2820; --dim: #8b8572; --link: #9a5a06; --new: #b3391f; --hi: #000 }
+/* mixed: dark on the left, light on the right. the text is drawn as the difference from what is behind it,
+   so it turns dark where the page is light, and its colours turn to their opposites. */
+:root[data-theme=mixed] body { background: linear-gradient(90deg, #0c0c0c 50%, #f3eee0 50%) fixed }
+:root[data-theme=mixed] :is(header, nav, main, footer) { mix-blend-mode: difference }
 body { background: var(--bg); color: var(--fg); font: 15px/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; margin: 0; padding: 2ch }
 header, nav, main, footer, textarea { max-width: 88ch; margin: 0 auto }
 header, nav, footer { color: var(--dim) }
@@ -15,7 +19,7 @@ main { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 1.5em }
 .art { display: block; white-space: pre; overflow-x: auto; line-height: 1.2 }
 .anim > span { display: none }
 .anim > span.on { display: block }
-.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; color: var(--dim); opacity: .45; pointer-events: none; user-select: none }
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; color: var(--dim); opacity: .4; pointer-events: none; user-select: none }
 a { color: var(--link); text-decoration: none }
 a:hover { background: var(--link); color: var(--bg) }
 a.new, .new { color: var(--new) }
@@ -28,16 +32,17 @@ input { background: var(--bg); color: var(--fg); font: inherit; border: 0; borde
 </style>
 <header><a href="./">0xg.wiki</a>:~/%path%$ <a href="#" id="theme"></a></header>
 <script>
-// Light or dark: your last choice on this site, or else what your system prefers.
-const theme = document.getElementById('theme')
+// Dark, light, or mixed: half of each, like the picture. Your last choice on this site, or else mixed.
+const theme = document.getElementById('theme'), modes = ['mixed', 'dark', 'light']
+const next = () => modes[(modes.indexOf(document.documentElement.dataset.theme) + 1) % 3]
 const wear = name => {
   document.documentElement.dataset.theme = name
-  theme.textContent = name === 'light' ? '◐ dark mode' : '◐ light mode'
+  theme.textContent = `◐ ${next()} mode`
 }
-wear(localStorage.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
+wear(modes.includes(localStorage.theme) ? localStorage.theme : 'mixed')
 theme.onclick = e => {
   e.preventDefault()
-  wear(localStorage.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light')
+  wear(localStorage.theme = next())
 }
 </script>
 %banner%<main data-name="%name%" data-kind="%kind%" data-node="%node%" data-repo="%repo%">%body%</main>

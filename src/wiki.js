@@ -12,6 +12,11 @@ const put = s => {
   new Uint8Array(w.memory.buffer, ptr, bytes.length).set(bytes)
   return [ptr, bytes.length]
 }
+const put_bytes = bytes => {
+  const ptr = w.alloc(bytes.length)
+  new Uint8Array(w.memory.buffer, ptr, bytes.length).set(bytes)
+  return [ptr, bytes.length]
+}
 const get = ptr => {
   const len = new DataView(w.memory.buffer).getUint32(ptr, true)
   return new TextDecoder().decode(new Uint8Array(w.memory.buffer, ptr + 4, len))
@@ -29,6 +34,22 @@ const cells = block => {
   return [Math.ceil(innerWidth / (box.width / 10)), Math.ceil(innerHeight / (box.height / 2))]
 }
 
+const load = src => new Promise(done => {
+  const img = new Image()
+  img.onload = () => done(img)
+  img.onerror = () => done(null)
+  img.src = src
+})
+
+// A picture as one brightness per cell, row by row.
+const brightness = (img, cols, rows) => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: cols, height: rows })
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(img, 0, 0, cols, rows)
+  const rgba = ctx.getImageData(0, 0, cols, rows).data
+  return Uint8Array.from({ length: cols * rows }, (_, i) => (rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10)
+}
+
 async function animate() {
   const every = (el, step) => {
     el.dataset.on = 1
@@ -41,10 +62,22 @@ async function animate() {
   const gens = [...document.querySelectorAll('.gen:not([data-on])')]
   if (gens.length) await wasm()
   for (const gen of gens) {
-    let t = 0
+    const bg = gen.classList.contains('bg'), picture = gen.dataset.pic && await load(`media/${gen.dataset.pic}`)
+    // A background stands behind the whole page, so it leaves the text it was written in.
+    if (bg) document.body.prepend(gen)
+    // A block with a picture takes its colours from it: the picture shows through the characters.
+    if (picture) Object.assign(gen.style, {
+      backgroundImage: `url(media/${gen.dataset.pic})`, backgroundSize: '100% 100%', imageRendering: 'pixelated',
+      webkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', width: 'max-content',
+    })
+    // A background picture keeps its shape: 128 by 64 characters is square, as tall as the window, centred.
+    if (bg && picture) Object.assign(gen.style, { inset: 'auto', top: 0, left: '50%', transform: 'translateX(-50%)', overflow: 'visible' })
+    let t = 0, seen = {}
     every(gen, () => {
-      const [cols, rows] = gen.classList.contains('bg') ? cells(gen) : [+gen.dataset.w, +gen.dataset.h]
-      gen.textContent = get(w.gen_frame(...put(gen.dataset.expr), ...put(gen.dataset.ramp), cols, rows, ++t))
+      const [cols, rows] = bg && picture ? [128, 64] : bg ? cells(gen) : [+gen.dataset.w, +gen.dataset.h]
+      if (bg && picture) gen.style.fontSize = `${innerHeight / (rows * 1.2)}px`
+      const light = picture ? seen[[cols, rows]] ??= brightness(picture, cols, rows) : new Uint8Array(0)
+      gen.textContent = get(w.gen_frame(...put(gen.dataset.expr), ...put(gen.dataset.ramp), ...put_bytes(light), cols, rows, ++t))
     })
   }
 }

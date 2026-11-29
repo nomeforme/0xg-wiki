@@ -34,9 +34,9 @@
 [[loom]] every version of every page, as a tree
 [[qed]] what lean has proved about this place
 {{{html
-<a href="#" onclick="document.getElementById('theme').click(); return false">light / dark</a> switch the colours
+<a href="#" onclick="document.getElementById('theme').click(); return false">mixed / dark / light</a> switch the colours
 }}}
 
-{{{bg 140 _.·:░
-(x ^ y) + t
+{{{bg 120 _.:-=+*#%@ 0xg.png
+p + (((x ^ y) + t) & 31) - 16
 }}}

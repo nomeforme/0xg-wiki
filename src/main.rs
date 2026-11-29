@@ -29,8 +29,8 @@ const GENERATED: [&str; 5] = ["agents", "all", "qed", "loom", "404"];
 const OUTSIDE: [&str; 3] = ["all", "qed", "loom"];
 /// The parent of a first version.
 const ROOT: &str = "0000000000000000";
-/// Where the generative blocks are compared against Lean: (x, y, t).
-const SAMPLES: [[u8; 3]; 5] = [[0, 0, 0], [1, 2, 3], [17, 5, 9], [200, 100, 50], [255, 255, 255]];
+/// Where the generative blocks are compared against Lean: (x, y, t, p).
+const SAMPLES: [[u8; 4]; 5] = [[0, 0, 0, 0], [1, 2, 3, 4], [17, 5, 9, 130], [200, 100, 50, 77], [255, 255, 255, 255]];
 static BUILD: Mutex<()> = Mutex::new(());
 /// The frame around every page. It is itself a page, pages/template.txt, so the layout has versions too.
 static FRAME: Mutex<String> = Mutex::new(String::new());
@@ -358,12 +358,12 @@ theorem intact : texts.map fnv = ids := by native_decide
     }
 
     if !gens.is_empty() {
-        out += "\n/-! ## Generative blocks: each is a function of the cell (x, y) and the frame t -/\n";
+        out += "\n/-! ## Generative blocks: each is a function of the cell (x, y), the frame t and the picture's brightness p -/\n";
     }
     for (i, src) in gens.iter().enumerate() {
         let Ok(expr) = parse(src) else { continue };
-        let calls = SAMPLES.map(|[x, y, t]| format!("gen{i} {x} {y} {t}"));
-        out += &format!("\ndef gen{i} (x y t : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
+        let calls = SAMPLES.map(|[x, y, t, p]| format!("gen{i} {x} {y} {t} {p}"));
+        out += &format!("\ndef gen{i} (x y t p : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
         state(&mut out, format!("g:{src}"), format!("gen{i}_runs"), format!("[{}] = [{}]", list(calls), list(SAMPLES.map(|vars| expr.eval(vars)))), "decide");
     }
     (out, local)
