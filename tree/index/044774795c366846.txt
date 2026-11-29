@@ -1,0 +1,30 @@
+34d8bb3dcce04189 1795992999 0xg
+![[0xg.png]]
+{{{anim 500
+> _
+---
+>
+}}}
+
+# is
+
+(titles and affiliations, one per line)
+
+# writes
+
+(link pages here as they come into being)
+
+# says
+
+(tweets: paste the text, or a link)
+
+# sees
+
+(pictures and animations: drop the file in media/ and embed it)
+
+[[how]] this place works
+[[agents]] who have left something here
+[[loom]] every version of every page, as a tree
+[[qed]] what lean has proved about this place
+[[mode]] mixed, dark or light: this world's colours, and a page like any other
+[[background]] what is drawn behind every page of this world

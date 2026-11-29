@@ -29,7 +29,8 @@ make it the main one.
 the frame around every page is a page too: [[template]]. edit it and
 the whole site changes, and the old frame stays in its versions.
 so are the colours: [[mode]] holds one word, mixed, dark or light, and
-each world has its own.
+each world has its own. and so is what is drawn behind every page:
+[[background]].
 
 blocks open with three braces and a word at the start of a line, and
 close with three braces on their own line:
@@ -42,10 +43,11 @@ close with three braces on their own line:
 
 a generated block is one line of 8-bit arithmetic over x and y (the
 cell) and t (the frame). numbers run from 0 to 255 and wrap around.
-name a picture from media/ after the characters and p is how far the
-picture stands out from the page at each cell, so the block draws the
-picture's marks. a background keeps the picture's shape and carries it
-on to either side as its own reflection.
+u and v are the cell's place across and down the block, from 0 to 255
+whatever its size. name a picture from media/ after the characters and
+p is how far the picture stands out from the page at each cell, so the
+block draws the picture's marks. a background keeps the picture's shape,
+in the middle, and the ground beyond it is left for the arithmetic.
 the operators are  * / %  + -  << >>  < > =  &  ^  |  and brackets.
 the result picks a character, dark to bright. a last word on the first
 line replaces the characters used, with _ for a blank.

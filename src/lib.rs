@@ -21,8 +21,9 @@ pub fn fnv(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-// Generative blocks: one expression over x, y (the cell), t (the frame) and p (how far the block's
-// picture stands out from the page at that cell, or 0 without one), in 8-bit arithmetic.
+// Generative blocks: one expression in 8-bit arithmetic over x, y (the cell), t (the frame), p (how far
+// the block's picture stands out from the page at that cell, or 0 without one), and u, v (the cell's
+// place across and down the block, from 0 to 255 whatever the block's size).
 // Every value is 0..=255 and every operation wraps, so an expression always terminates and
 // always has a value. `lean` writes the same expression as a Lean definition.
 
@@ -80,9 +81,9 @@ impl Parser<'_> {
                 self.depth -= 1;
                 Ok(inner)
             }
-            Some(c @ (b'x' | b'y' | b't' | b'p')) => {
+            Some(c @ (b'x' | b'y' | b't' | b'p' | b'u' | b'v')) => {
                 self.at += 1;
-                Ok(Expr::Var(match c { b'x' => 0, b'y' => 1, b't' => 2, _ => 3 }))
+                Ok(Expr::Var(b"xytpuv".iter().position(|v| *v == c).unwrap_or(0)))
             }
             Some(c) if c.is_ascii_digit() => {
                 let start = self.at;
@@ -109,7 +110,7 @@ pub fn parse(src: &str) -> Result<Expr, String> {
 }
 
 impl Expr {
-    pub fn eval(&self, vars: [u8; 4]) -> u8 {
+    pub fn eval(&self, vars: [u8; 6]) -> u8 {
         match self {
             Expr::Num(n) => *n,
             Expr::Var(i) => vars[*i],
@@ -138,7 +139,7 @@ impl Expr {
     pub fn lean(&self) -> String {
         match self {
             Expr::Num(n) => n.to_string(),
-            Expr::Var(i) => ["x", "y", "t", "p"][*i].to_string(),
+            Expr::Var(i) => ["x", "y", "t", "p", "u", "v"][*i].to_string(),
             Expr::Bin(op, a, b) => {
                 let (a, b) = (a.lean(), b.lean());
                 match *op {
@@ -173,7 +174,8 @@ pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], w: u32, h: u32, t: u32) ->
         }
         for x in 0..w {
             let p = if picture.len() == (w * h) as usize { picture[(y * w + x) as usize] } else { 0 };
-            out.push(ramp[expr.eval([x as u8, y as u8, t as u8, p]) as usize * ramp.len() / 256]);
+            let (u, v) = (x * 255 / (w - 1).max(1), y * 255 / (h - 1).max(1));
+            out.push(ramp[expr.eval([x as u8, y as u8, t as u8, p, u as u8, v as u8]) as usize * ramp.len() / 256]);
         }
     }
     out

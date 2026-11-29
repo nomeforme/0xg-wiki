@@ -31,8 +31,8 @@ const GENERATED: [&str; 5] = ["agents", "all", "qed", "loom", "404"];
 const OUTSIDE: [&str; 3] = ["all", "qed", "loom"];
 /// The parent of a first version.
 const ROOT: &str = "0000000000000000";
-/// Where the generative blocks are compared against Lean: (x, y, t, p).
-const SAMPLES: [[u8; 4]; 5] = [[0, 0, 0, 0], [1, 2, 3, 4], [17, 5, 9, 130], [200, 100, 50, 77], [255, 255, 255, 255]];
+/// Where the generative blocks are compared against Lean: (x, y, t, p, u, v).
+const SAMPLES: [[u8; 6]; 6] = [[0, 0, 0, 0, 0, 0], [1, 2, 3, 4, 5, 6], [17, 5, 9, 130, 40, 30], [200, 100, 50, 77, 180, 60], [90, 61, 7, 12, 128, 200], [255, 255, 255, 255, 255, 255]];
 static BUILD: Mutex<()> = Mutex::new(());
 /// The frame around every page. It is itself a page, pages/template.txt, so the layout has versions too.
 static FRAME: Mutex<String> = Mutex::new(String::new());
@@ -360,12 +360,12 @@ theorem intact : texts.map fnv = ids := by native_decide
     }
 
     if !gens.is_empty() {
-        out += "\n/-! ## Generative blocks: each is a function of the cell (x, y), the frame t and the picture's brightness p -/\n";
+        out += "\n/-! ## Generative blocks: each is a function of the cell (x, y), the frame t, the picture p and the place (u, v) -/\n";
     }
     for (i, src) in gens.iter().enumerate() {
         let Ok(expr) = parse(src) else { continue };
-        let calls = SAMPLES.map(|[x, y, t, p]| format!("gen{i} {x} {y} {t} {p}"));
-        out += &format!("\ndef gen{i} (x y t p : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
+        let calls = SAMPLES.map(|[x, y, t, p, u, v]| format!("gen{i} {x} {y} {t} {p} {u} {v}"));
+        out += &format!("\ndef gen{i} (x y t p u v : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
         state(&mut out, format!("g:{src}"), format!("gen{i}_runs"), format!("[{}] = [{}]", list(calls), list(SAMPLES.map(|vars| expr.eval(vars)))), "decide");
     }
     (out, local)
@@ -486,12 +486,22 @@ fn build() -> io::Result<bool> {
     let sources = format!("{stamp}{:?}{}{}", working()?, fs::read_to_string("tree/world/main").unwrap_or_default(), nodes.iter().map(|n| n.raw.as_str()).collect::<String>());
     let built = fnv(sources.as_bytes());
     fs::write(out.join("stamp.txt"), &built)?;
-    // A frame is finished with the world's mode: the one word on its page called mode.
-    let finished = |frame: &str, mode: &str| {
+    // A frame is finished with two things from its world: the one word on the page called mode,
+    // and the background blocks on the page called background, which go behind every page.
+    let finished = |frame: &str, mode: &str, background: &str| {
         let word = mode.split_whitespace().next().filter(|w| w.bytes().all(|b| b.is_ascii_lowercase())).unwrap_or("dark");
-        frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\" data-build=\"{built}\"")).replace("%mode%", word)
+        let mut blocks = String::new();
+        let mut lines = background.lines();
+        while let Some(line) = lines.next() {
+            if line.starts_with("{{{bg") {
+                blocks += &format!("{line}\n{}\n}}}}}}\n", lines.by_ref().take_while(|l| l.trim_end() != "}}}").collect::<Vec<_>>().join("\n"));
+            }
+        }
+        let behind = render(&blocks, true, &|_| None, &mut Found::default());
+        frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\" data-build=\"{built}\"")).replace("%mode%", word).replace("%background%", &behind)
     };
-    let frame = finished(&fs::read_to_string("pages/template.txt")?, &fs::read_to_string("pages/mode.txt").unwrap_or_default());
+    let own = |name: &str| fs::read_to_string(format!("pages/{name}.txt")).unwrap_or_default();
+    let frame = finished(&own("template"), &own("mode"), &own("background"));
     *FRAME.lock().unwrap() = frame.clone();
     let (main, main_map) = main_world(&nodes);
     let main_id = main.map_or(ROOT, |k| &nodes[k].id);
@@ -716,8 +726,8 @@ fn build() -> io::Result<bool> {
             continue;
         }
         let own = world.made.iter().find(|(name, _)| name == "template").and_then(|(_, version)| *version).filter(|v| !nodes[*v].guest);
-        let mode = world.made.iter().find(|(name, _)| name == "mode").and_then(|(_, version)| *version).map_or("", |v| nodes[v].body.as_str());
-        let world_frame = finished(own.map_or(PLAIN, |v| nodes[v].body.as_str()), mode);
+        let part = |page: &str| world.made.iter().find(|(name, _)| name == page).and_then(|(_, version)| *version).map_or("", |v| nodes[v].body.as_str());
+        let world_frame = finished(own.map_or(PLAIN, |v| nodes[v].body.as_str()), part("mode"), part("background"));
         let world_frame = world_frame.as_str();
         let mut said = vec![];
         let dangling = world.edges.iter().filter(|(_, b)| *b >= world.made.len()).count();

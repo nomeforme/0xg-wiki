@@ -30,7 +30,7 @@ input { background: var(--bg); color: var(--fg); font: inherit; border: 0; borde
 #theme { float: right }
 ::selection { background: var(--link); color: var(--bg) }
 </style>
-<header><a href="./">0xg.wiki</a>:~/%path%$ <span id="theme"></span></header>
+%background%<header><a href="./">0xg.wiki</a>:~/%path%$ <span id="theme"></span></header>
 <script>
 // Mixed, dark or light: mixed is half of each, like the picture. The mode is not kept in your browser.
 // It is a page of this world, called mode, so it has versions like everything else. Choosing one here

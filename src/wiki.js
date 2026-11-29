@@ -57,16 +57,21 @@ const paper = () => {
 // differs from the picture around it, and the more it differs, and the more colour it has, the further
 // it is pushed from its surroundings: thin lines stay distinct on a busy or a bright ground.
 // `shape` is how much taller than wide a cell is. Given one, the picture keeps its own shape: it stands
-// as tall as the block, in the middle, and carries on to either side as its own reflection.
+// as tall as the block, in the middle.
 const standing_out = (img, cols, rows, shape) => {
   const sheet = (wide, tall) => Object.assign(document.createElement('canvas'), { width: wide, height: tall })
   const canvas = sheet(cols, rows), ctx = canvas.getContext('2d')
   if (shape) {
+    // Beyond the picture, each side carries on as plain ground, in the tone of the picture's own edge there.
     const wide = rows * shape * img.width / img.height, left = (cols - wide) / 2
-    for (let k = -Math.ceil(left / wide) - 1; left + k * wide < cols; k++) {
-      ctx.setTransform(k % 2 ? -1 : 1, 0, 0, 1, left + (k % 2 ? k + 1 : k) * wide, 0)
-      ctx.drawImage(img, 0, 0, wide, rows)
-    }
+    const edge = sheet(2, 1), tone = edge.getContext('2d')
+    tone.drawImage(img, 0, 0, img.width / 16, img.height, 0, 0, 1, 1)
+    tone.drawImage(img, img.width * 15 / 16, 0, img.width / 16, img.height, 1, 0, 1, 1)
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(edge, 0, 0, 1, 1, 0, 0, cols / 2, rows)
+    ctx.drawImage(edge, 1, 0, 1, 1, cols / 2, 0, cols / 2, rows)
+    ctx.imageSmoothingEnabled = true
+    ctx.drawImage(img, left, 0, wide, rows)
   } else ctx.drawImage(img, 0, 0, cols, rows)
   // The surroundings of each cell: the same drawing, halved three times and brought back up.
   let small = canvas
@@ -95,6 +100,12 @@ async function animate() {
   for (const anim of document.querySelectorAll('.anim:not([data-on])')) {
     let i = 0, frames = anim.children
     every(anim, () => { frames[i].className = ''; i = (i + 1) % frames.length; frames[i].className = 'on' })
+  }
+  // The same background twice, as on the page that defines it, is drawn once.
+  const same = new Set()
+  for (const bg of document.querySelectorAll('.bg')) {
+    const key = bg.dataset.expr + bg.dataset.ramp + bg.dataset.pic
+    same.has(key) ? bg.remove() : same.add(key)
   }
   const gens = [...document.querySelectorAll('.gen:not([data-on])')]
   if (gens.length) await wasm()

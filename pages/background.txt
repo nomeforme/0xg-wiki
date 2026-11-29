@@ -1,0 +1,12 @@
+# background
+
+whatever {{{bg block is on this page is drawn behind every page of this
+world. the picture stands in the middle. the rest is arithmetic: the
+grain of the ground, rays leaning out from the sun at the top, and
+ripples on the water below the fires.
+
+{{{bg 140 _.·:░▒▓ 0xg-scene.png
+(p>>1)+(p>>2)+(((x^y)+t)&31)+(v<80)*((((u>128)*(u-128)+(u<128)*(128-u))/((v>>2)+1)+4&7)=0)*56+(v>172)*(y&1)*(((x+y*5+(t>>1))&15)<4)*64
+}}}
+
+[[index]]
