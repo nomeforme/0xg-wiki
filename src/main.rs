@@ -443,7 +443,7 @@ fn weave(nodes: &[&Node], parent: Option<&Node>, prefix: &str, head: Option<&str
             note += "  guest";
         }
         if node.page == "world" {
-            note += &format!("  <a href=\"{}\">enter</a>", door(node));
+            note += &format!("  <a href=\"{}\">enter</a>", if head == Some(node.id.as_str()) { "./".to_string() } else { door(node) });
         }
         if head == Some(node.id.as_str()) {
             note += "  <- main";
@@ -465,7 +465,10 @@ fn build() -> io::Result<bool> {
     for f in fs::read_dir("media").into_iter().flatten().flatten().filter(|f| f.path().is_file()) {
         fs::copy(f.path(), out.join("media").join(f.file_name()))?;
     }
-    let frame = fs::read_to_string("pages/template.txt")?;
+    // The scripts are asked for by a stamp of their contents, so a browser never pairs a new page with an old script.
+    let stamp = fnv(&[SCRIPT.as_bytes(), &fs::read(WASM).unwrap_or_default()].concat());
+    let stamped = |frame: &str| frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\""));
+    let frame = stamped(&fs::read_to_string("pages/template.txt")?);
     *FRAME.lock().unwrap() = frame.clone();
     let mut problems = vec![];
     let nodes = load(&mut problems);
@@ -658,7 +661,7 @@ fn build() -> io::Result<bool> {
             banner += " · main";
         }
         if node.page == "world" {
-            banner += &format!(" · <a href=\"{}\">enter this world</a>", door(node));
+            banner += &format!(" · <a href=\"{}\">enter this world</a>", if main == Some(k) { "./".to_string() } else { door(node) });
         }
         banner += &match find(&nodes, &node.page, &node.parent) {
             Some(parent) => format!("\nfrom {}", link(&nodes[parent])),
@@ -681,8 +684,18 @@ fn build() -> io::Result<bool> {
     // so a world gets its own only if the owner made that version; otherwise it wears the site's.
     for (world, pages) in worlds.iter().zip(&world_pages) {
         let node = &nodes[world.node];
+        // The main world is the site itself, so its addresses lead to the site's own.
+        if main == Some(world.node) {
+            for (name, _, _) in pages {
+                let to = href(name);
+                let stub = format!("<!doctype html><meta charset=\"utf-8\"><link rel=\"canonical\" href=\"{to}\"><meta http-equiv=\"refresh\" content=\"0; url={to}\"><a href=\"{to}\">this world is the site itself</a>");
+                fs::write(out.join(format!("{}~{name}.html", node.id)), stub)?;
+            }
+            continue;
+        }
         let own = world.made.iter().find(|(name, _)| name == "template").and_then(|(_, version)| *version).filter(|v| !nodes[*v].guest);
-        let world_frame = own.map_or(frame.as_str(), |v| nodes[v].body.as_str());
+        let world_frame = own.map_or(frame.clone(), |v| stamped(&nodes[v].body));
+        let world_frame = world_frame.as_str();
         let mut said = vec![];
         let dangling = world.edges.iter().filter(|(_, b)| *b >= world.made.len()).count();
         if dangling > 0 {
@@ -805,7 +818,7 @@ also trusts lean's compiler. everything else is checked by lean's kernel.
     fs::write(out.join("qed.html"), plain("qed", &qed))?;
     let nowhere = format!("{ROOT} {main_id}");
     fs::write(out.join("404.html"), page(Page { path: "", name: "", kind: "new", node: &nowhere, banner: "", body: "this page does not exist yet.\n", foot: &plain_foot }))?;
-    fs::write(out.join("wiki.js"), SCRIPT)?;
+    fs::write(out.join("wiki.js"), SCRIPT.replace("'wiki.wasm'", &format!("'wiki.wasm?{stamp}'")))?;
     fs::write(out.join("names.txt"), names.iter().map(String::as_str).chain(OUTSIDE).collect::<Vec<_>>().join("\n"))?;
     if fs::copy(WASM, out.join("wiki.wasm")).is_err() {
         eprintln!("no wasm at {WASM}: the editor and generative blocks will not run");

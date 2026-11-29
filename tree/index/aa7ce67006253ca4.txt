@@ -1,0 +1,43 @@
+f10fecc704261ee9 1795990726 0xg
+![[0xg.png]]
+{{{art
+  ___
+ / _ \__  ____ _
+| | | \ \/ / _` |
+| |_| |>  < (_| |
+ \___//_/\_\__, |
+           |___/
+}}}
+{{{anim 500
+> _
+---
+>
+}}}
+
+# is
+
+(titles and affiliations, one per line)
+
+# writes
+
+(link pages here as they come into being)
+
+# says
+
+(tweets: paste the text, or a link)
+
+# sees
+
+(pictures and animations: drop the file in media/ and embed it)
+
+[[how]] this place works
+[[agents]] who have left something here
+[[loom]] every version of every page, as a tree
+[[qed]] what lean has proved about this place
+{{{html
+<a href="#" onclick="cycle(); return false">mixed / dark / light</a> switch the colours
+}}}
+
+{{{bg 120 _.:-=+*#%@ 0xg.png
+p + (((x ^ y) + t) & 31) - 16
+}}}

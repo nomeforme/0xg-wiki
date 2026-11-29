@@ -34,7 +34,7 @@
 [[loom]] every version of every page, as a tree
 [[qed]] what lean has proved about this place
 {{{html
-<a href="#" onclick="document.getElementById('theme').click(); return false">mixed / dark / light</a> switch the colours
+<a href="#" onclick="cycle(); return false">mixed / dark / light</a> switch the colours
 }}}
 
 {{{bg 120 _.:-=+*#%@ 0xg.png
