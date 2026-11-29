@@ -53,12 +53,14 @@ const paper = () => {
 }
 
 // A picture as one number per cell, row by row: how far it stands out from the page behind it there.
-// So a picture is drawn by its marks, whether the page is dark, light or both.
+// So a picture is drawn by its marks, whether the page is dark, light or both. A mark is whatever
+// differs from the picture around it, and the more it differs, and the more colour it has, the further
+// it is pushed from its surroundings: thin lines stay distinct on a busy or a bright ground.
 // `shape` is how much taller than wide a cell is. Given one, the picture keeps its own shape: it stands
 // as tall as the block, in the middle, and carries on to either side as its own reflection.
 const standing_out = (img, cols, rows, shape) => {
-  const canvas = Object.assign(document.createElement('canvas'), { width: cols, height: rows })
-  const ctx = canvas.getContext('2d')
+  const sheet = (wide, tall) => Object.assign(document.createElement('canvas'), { width: wide, height: tall })
+  const canvas = sheet(cols, rows), ctx = canvas.getContext('2d')
   if (shape) {
     const wide = rows * shape * img.width / img.height, left = (cols - wide) / 2
     for (let k = -Math.ceil(left / wide) - 1; left + k * wide < cols; k++) {
@@ -66,9 +68,23 @@ const standing_out = (img, cols, rows, shape) => {
       ctx.drawImage(img, 0, 0, wide, rows)
     }
   } else ctx.drawImage(img, 0, 0, cols, rows)
-  const rgba = ctx.getImageData(0, 0, cols, rows).data, behind = paper()
-  return Uint8Array.from({ length: cols * rows }, (_, i) =>
-    Math.abs((rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10 - behind((i % cols) / cols)))
+  // The surroundings of each cell: the same drawing, halved three times and brought back up.
+  let small = canvas
+  for (let i = 0; i < 3; i++) {
+    const half = sheet(Math.ceil(small.width / 2), Math.ceil(small.height / 2))
+    half.getContext('2d').drawImage(small, 0, 0, half.width, half.height)
+    small = half
+  }
+  const soft = sheet(cols, rows)
+  soft.getContext('2d').drawImage(small, 0, 0, cols, rows)
+  const here = ctx.getImageData(0, 0, cols, rows).data, around = soft.getContext('2d').getImageData(0, 0, cols, rows).data
+  const light = (d, i) => (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10, behind = paper()
+  return Uint8Array.from({ length: cols * rows }, (_, cell) => {
+    const i = cell * 4, page = behind((cell % cols) / cols)
+    const mark = Math.abs(light(here, i) - page), ground = Math.abs(light(around, i) - page)
+    const colour = Math.max(here[i], here[i + 1], here[i + 2]) - Math.min(here[i], here[i + 1], here[i + 2])
+    return Math.max(0, Math.min(255, ground + 2 * (mark - ground) + (mark < ground ? -1 : 1) * colour / 2))
+  })
 }
 
 async function animate() {
