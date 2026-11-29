@@ -22,7 +22,7 @@ const get = ptr => {
   return new TextDecoder().decode(new Uint8Array(w.memory.buffer, ptr + 4, len))
 }
 
-// How many characters fill the window, for background blocks.
+// How many characters fill the window, for background blocks, and how much taller than wide one is.
 const cells = block => {
   const probe = document.createElement('span')
   probe.className = 'art'
@@ -31,7 +31,8 @@ const cells = block => {
   block.after(probe)
   const box = probe.getBoundingClientRect()
   probe.remove()
-  return [Math.ceil(innerWidth / (box.width / 10)), Math.ceil(innerHeight / (box.height / 2))]
+  const [wide, tall] = [box.width / 10, box.height / 2]
+  return [Math.ceil(innerWidth / wide), Math.ceil(innerHeight / tall), tall / wide]
 }
 
 const load = src => new Promise(done => {
@@ -41,13 +42,33 @@ const load = src => new Promise(done => {
   img.src = src
 })
 
-// A picture as one brightness per cell, row by row.
-const brightness = (img, cols, rows) => {
+// How bright the page is behind a point, 0 to 255: its colour, or the two halves of a left-to-right split.
+const paper = () => {
+  const style = getComputedStyle(document.body)
+  const tones = (style.backgroundImage.match(/rgb\([^)]*\)/g) || [style.backgroundColor]).map(c => {
+    const [r, g, b] = c.match(/[\d.]+/g).map(Number)
+    return (r * 3 + g * 6 + b) / 10
+  })
+  return across => tones[tones.length > 1 && across >= 0.5 ? 1 : 0]
+}
+
+// A picture as one number per cell, row by row: how far it stands out from the page behind it there.
+// So a picture is drawn by its marks, whether the page is dark, light or both.
+// `shape` is how much taller than wide a cell is. Given one, the picture keeps its own shape: it stands
+// as tall as the block, in the middle, and carries on to either side as its own reflection.
+const standing_out = (img, cols, rows, shape) => {
   const canvas = Object.assign(document.createElement('canvas'), { width: cols, height: rows })
   const ctx = canvas.getContext('2d')
-  ctx.drawImage(img, 0, 0, cols, rows)
-  const rgba = ctx.getImageData(0, 0, cols, rows).data
-  return Uint8Array.from({ length: cols * rows }, (_, i) => (rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10)
+  if (shape) {
+    const wide = rows * shape * img.width / img.height, left = (cols - wide) / 2
+    for (let k = -Math.ceil(left / wide) - 1; left + k * wide < cols; k++) {
+      ctx.setTransform(k % 2 ? -1 : 1, 0, 0, 1, left + (k % 2 ? k + 1 : k) * wide, 0)
+      ctx.drawImage(img, 0, 0, wide, rows)
+    }
+  } else ctx.drawImage(img, 0, 0, cols, rows)
+  const rgba = ctx.getImageData(0, 0, cols, rows).data, behind = paper()
+  return Uint8Array.from({ length: cols * rows }, (_, i) =>
+    Math.abs((rgba[i * 4] * 3 + rgba[i * 4 + 1] * 6 + rgba[i * 4 + 2]) / 10 - behind((i % cols) / cols)))
 }
 
 async function animate() {
@@ -65,19 +86,11 @@ async function animate() {
     const bg = gen.classList.contains('bg'), picture = gen.dataset.pic && await load(`media/${gen.dataset.pic}`)
     // A background stands behind the whole page, so it leaves the text it was written in.
     if (bg) document.body.prepend(gen)
-    // A block with a picture takes its colours from it: the picture shows through the characters.
-    if (picture) Object.assign(gen.style, {
-      backgroundImage: `url(media/${gen.dataset.pic})`, backgroundSize: '100% 100%', imageRendering: 'pixelated',
-      webkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', width: 'max-content',
-    })
-    // A background picture keeps its shape: 128 by 64 characters is square, as tall as the window, centred.
-    if (bg && picture) Object.assign(gen.style, { inset: 'auto', top: 0, left: '50%', transform: 'translateX(-50%)', overflow: 'visible' })
     let t = 0, seen = {}
     every(gen, () => {
-      const [cols, rows] = bg && picture ? [128, 64] : bg ? cells(gen) : [+gen.dataset.w, +gen.dataset.h]
-      if (bg && picture) gen.style.fontSize = `${innerHeight / (rows * 1.2)}px`
-      const light = picture ? seen[[cols, rows]] ??= brightness(picture, cols, rows) : new Uint8Array(0)
-      gen.textContent = get(w.gen_frame(...put(gen.dataset.expr), ...put(gen.dataset.ramp), ...put_bytes(light), cols, rows, ++t))
+      const [cols, rows, shape] = bg ? cells(gen) : [+gen.dataset.w, +gen.dataset.h]
+      const marks = picture ? seen[[cols, rows, getComputedStyle(document.body).background]] ??= standing_out(picture, cols, rows, shape) : new Uint8Array(0)
+      gen.textContent = get(w.gen_frame(...put(gen.dataset.expr), ...put(gen.dataset.ramp), ...put_bytes(marks), cols, rows, ++t))
     })
   }
 }

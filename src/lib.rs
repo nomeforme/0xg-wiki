@@ -21,8 +21,8 @@ pub fn fnv(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-// Generative blocks: one expression over x, y (the cell), t (the frame) and p (the brightness of
-// the block's picture at that cell, or 0 without one), in 8-bit arithmetic.
+// Generative blocks: one expression over x, y (the cell), t (the frame) and p (how far the block's
+// picture stands out from the page at that cell, or 0 without one), in 8-bit arithmetic.
 // Every value is 0..=255 and every operation wraps, so an expression always terminates and
 // always has a value. `lean` writes the same expression as a Lean definition.
 
@@ -162,7 +162,7 @@ impl Expr {
 }
 
 /// One frame: each cell's value picks a character from the ramp, dark to bright.
-/// `picture` is one brightness per cell, row by row, or empty.
+/// `picture` is one number per cell, row by row, or empty.
 pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], w: u32, h: u32, t: u32) -> String {
     let ramp: Vec<char> = if ramp.is_empty() { RAMP } else { ramp }.chars().collect();
     let mut out = String::new();
@@ -253,7 +253,7 @@ pub fn render(text: &str, guest: bool, place: &dyn Fn(&str) -> Option<String>, f
                     let (w, h) = if kind == "bg" { (160, 60) } else { (w.clamp(1, 256), h.clamp(1, 256)) };
                     let ms = args.next().and_then(|a| a.parse::<u32>().ok()).unwrap_or(100).max(30);
                     let ramp = args.next().unwrap_or(RAMP).replace('_', " ");
-                    // A picture from media/, by plain file name: its brightness becomes p, and its colours the block's.
+                    // A picture from media/, by plain file name: p is how far it stands out from the page at each cell.
                     let picture = args.next().filter(|f| f.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))).unwrap_or("");
                     let src = body.join(" ").trim().to_string();
                     match parse(&src) {

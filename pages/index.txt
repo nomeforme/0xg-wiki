@@ -35,6 +35,6 @@
 [[qed]] what lean has proved about this place
 [[mode]] mixed, dark or light: this world's colours, and a page like any other
 
-{{{bg 120 _.:-=+*#%@ 0xg.png
-p + (((x ^ y) + t) & 31) - 16
+{{{bg 140 _.·:░▒▓ 0xg.png
+(p >> 1) + (p >> 2) + (((x ^ y) + t) & 31)
 }}}
