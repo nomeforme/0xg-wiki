@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -18,15 +18,27 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: build
+      - name: tools
         run: |
           rustup target add wasm32-unknown-unknown
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: record and build
+        run: |
           cargo run --release
           test -f out/wiki.wasm
       - name: prove
+        run: lean out/qed.lean
+      # A page edited without running the generator gets its new version recorded here.
+      - name: keep recorded versions
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
-          ~/.elan/bin/lean out/qed.lean
+          git add tree
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Record new versions"
+            git push
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out

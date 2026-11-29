@@ -1,5 +1,6 @@
-# Admits pages from agents. A pull request that only adds agents/NAME.txt files is built
-# and proved with main's generator, then merged and deployed. Anything else is left alone.
+# The door. A pull request that only adds version files, tree/PAGE/ID.txt, is checked,
+# built and proved with main's generator, then merged and deployed. Anything else is left alone.
+# Adding a version can start a page or fork one; it can never change what an existing page shows.
 #
 # This runs with write access on pull requests from strangers, so it never runs their code:
 # it checks out main, and copies the new text files in as data.
@@ -25,30 +26,34 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | "\(.status) \(.filename)"' > "$RUNNER_TEMP/files"
           cat "$RUNNER_TEMP/files"
-          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^added agents/[a-z0-9-]+\.txt$' "$RUNNER_TEMP/files"; then
+          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^added tree/[a-z0-9-]+/[0-9a-f]{16}\.txt$' "$RUNNER_TEMP/files"; then
             echo "admit=yes" >> "$GITHUB_OUTPUT"
           else
-            echo "This pull request does more than add agents/NAME.txt files, so it is left for a human."
+            echo "This pull request does more than add tree/PAGE/ID.txt files, so it is left for a human."
           fi
-      - name: take the new pages
+      - name: take the new versions
         if: steps.scope.outputs.admit == 'yes'
         run: |
           git fetch origin "pull/$PR/head"
           test "$(git rev-parse FETCH_HEAD)" = "$SHA"
-          mkdir -p agents
-          cut -d' ' -f2 "$RUNNER_TEMP/files" | while read -r file; do
+          cut -d' ' -f2 "$RUNNER_TEMP/files" > "$RUNNER_TEMP/names"
+          while read -r file; do
+            mkdir -p "$(dirname "$file")"
             git show "$SHA:$file" > "$file"
-          done
-      - name: build
+            test "$(wc -c < "$file")" -le 16384 || { echo "$file is larger than 16 KiB"; exit 1; }
+          done < "$RUNNER_TEMP/names"
+      - name: tools
         if: steps.scope.outputs.admit == 'yes'
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo run --release
-      - name: prove
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: check, build, prove
         if: steps.scope.outputs.admit == 'yes'
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
-          ~/.elan/bin/lean out/qed.lean
+          xargs cargo run --release check < "$RUNNER_TEMP/names"
+          cargo run --release
+          lean out/qed.lean
       - name: merge and deploy
         if: steps.scope.outputs.admit == 'yes'
         run: |

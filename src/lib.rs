@@ -1,4 +1,5 @@
-// The renderer. The generator uses it natively; the in-browser editor uses the same code as wasm.
+// The renderer, the generative-block language and the version hash.
+// The generator uses them natively; the browser uses the same code as wasm.
 use std::sync::Mutex;
 
 pub fn slug(s: &str) -> String {
@@ -14,8 +15,176 @@ pub fn href(name: &str) -> &str {
     if name == "index" { "./" } else { name }
 }
 
+/// A version's name: the 64-bit FNV-1a hash of its bytes, as 16 hex digits.
+pub fn fnv(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
+    format!("{hash:016x}")
+}
+
+// Generative blocks: one expression over x, y (the cell) and t (the frame), in 8-bit arithmetic.
+// Every value is 0..=255 and every operation wraps, so an expression always terminates and
+// always has a value. `lean` writes the same expression as a Lean definition.
+
+pub enum Expr {
+    Num(u8),
+    Var(usize),
+    Bin(&'static str, Box<Expr>, Box<Expr>),
+}
+
+/// Loosest binding first.
+const OPS: [&[&str]; 7] = [&["|"], &["^"], &["&"], &["<", ">", "="], &["<<", ">>"], &["+", "-"], &["*", "/", "%"]];
+pub const RAMP: &str = " ░▒▓█";
+
+struct Parser<'a> {
+    src: &'a [u8],
+    at: usize,
+    depth: usize,
+}
+
+impl Parser<'_> {
+    fn space(&mut self) {
+        while self.src.get(self.at).is_some_and(|c| c.is_ascii_whitespace()) {
+            self.at += 1;
+        }
+    }
+
+    fn level(&mut self, level: usize) -> Result<Expr, String> {
+        if level == OPS.len() {
+            return self.atom();
+        }
+        let mut left = self.level(level + 1)?;
+        loop {
+            self.space();
+            let Some(op) = OPS[level].iter().find(|op| self.src[self.at..].starts_with(op.as_bytes())) else { return Ok(left) };
+            self.at += op.len();
+            left = Expr::Bin(op, Box::new(left), Box::new(self.level(level + 1)?));
+        }
+    }
+
+    fn atom(&mut self) -> Result<Expr, String> {
+        self.space();
+        match self.src.get(self.at).copied() {
+            Some(b'(') => {
+                self.at += 1;
+                self.depth += 1;
+                if self.depth > 32 {
+                    return Err("brackets nested too deep".into());
+                }
+                let inner = self.level(0)?;
+                self.space();
+                if self.src.get(self.at) != Some(&b')') {
+                    return Err(format!("expected ) at character {}", self.at + 1));
+                }
+                self.at += 1;
+                self.depth -= 1;
+                Ok(inner)
+            }
+            Some(c @ (b'x' | b'y' | b't')) => {
+                self.at += 1;
+                Ok(Expr::Var(match c { b'x' => 0, b'y' => 1, _ => 2 }))
+            }
+            Some(c) if c.is_ascii_digit() => {
+                let start = self.at;
+                while self.src.get(self.at).is_some_and(|c| c.is_ascii_digit()) {
+                    self.at += 1;
+                }
+                let digits = std::str::from_utf8(&self.src[start..self.at]).unwrap_or("");
+                digits.parse().map(Expr::Num).map_err(|_| format!("{digits} is larger than 255"))
+            }
+            Some(_) => Err(format!("unexpected character {}", self.at + 1)),
+            None => Err("the expression stops early".into()),
+        }
+    }
+}
+
+pub fn parse(src: &str) -> Result<Expr, String> {
+    if src.len() > 256 {
+        return Err("longer than 256 characters".into());
+    }
+    let mut parser = Parser { src: src.as_bytes(), at: 0, depth: 0 };
+    let expr = parser.level(0)?;
+    parser.space();
+    if parser.at < src.len() { Err(format!("unexpected character {}", parser.at + 1)) } else { Ok(expr) }
+}
+
+impl Expr {
+    pub fn eval(&self, vars: [u8; 3]) -> u8 {
+        match self {
+            Expr::Num(n) => *n,
+            Expr::Var(i) => vars[*i],
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (a.eval(vars), b.eval(vars));
+                match *op {
+                    "+" => a.wrapping_add(b),
+                    "-" => a.wrapping_sub(b),
+                    "*" => a.wrapping_mul(b),
+                    "/" => a.checked_div(b).unwrap_or(0),
+                    "%" => a.checked_rem(b).unwrap_or(a),
+                    "<<" => a.checked_shl(b as u32).unwrap_or(0),
+                    ">>" => a.checked_shr(b as u32).unwrap_or(0),
+                    "<" => (a < b) as u8,
+                    ">" => (a > b) as u8,
+                    "=" => (a == b) as u8,
+                    "&" => a & b,
+                    "^" => a ^ b,
+                    _ => a | b,
+                }
+            }
+        }
+    }
+
+    /// The same expression over Lean's natural numbers, kept below 256 at every step.
+    pub fn lean(&self) -> String {
+        match self {
+            Expr::Num(n) => n.to_string(),
+            Expr::Var(i) => ["x", "y", "t"][*i].to_string(),
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (a.lean(), b.lean());
+                match *op {
+                    "+" => format!("(({a} + {b}) % 256)"),
+                    "-" => format!("(({a} + 256 - {b}) % 256)"),
+                    "*" => format!("(({a} * {b}) % 256)"),
+                    "/" => format!("({a} / {b})"),
+                    "%" => format!("({a} % {b})"),
+                    "<<" => format!("(({a} <<< {b}) % 256)"),
+                    ">>" => format!("({a} >>> {b})"),
+                    "<" => format!("(decide ({a} < {b})).toNat"),
+                    ">" => format!("(decide ({a} > {b})).toNat"),
+                    "=" => format!("(decide ({a} = {b})).toNat"),
+                    "&" => format!("({a} &&& {b})"),
+                    "^" => format!("({a} ^^^ {b})"),
+                    _ => format!("({a} ||| {b})"),
+                }
+            }
+        }
+    }
+}
+
+/// One frame: each cell's value picks a character from the ramp, dark to bright.
+pub fn frame(expr: &Expr, ramp: &str, w: u32, h: u32, t: u32) -> String {
+    let ramp: Vec<char> = if ramp.is_empty() { RAMP } else { ramp }.chars().collect();
+    let mut out = String::new();
+    for y in 0..h.clamp(1, 512) {
+        if y > 0 {
+            out.push('\n');
+        }
+        for x in 0..w.clamp(1, 512) {
+            out.push(ramp[expr.eval([x as u8, y as u8, t as u8]) as usize * ramp.len() / 256]);
+        }
+    }
+    out
+}
+
+/// What a page turned out to contain, besides its html.
+#[derive(Default)]
+pub struct Found {
+    pub links: Vec<String>,
+    pub gens: Vec<String>,
+    pub errors: Vec<String>,
+}
+
 /// One line of text: [[links]], ![[media]] and bare URLs become HTML, the rest is escaped.
-fn inline(line: &str, exists: &dyn Fn(&str) -> bool, links: &mut Vec<String>) -> String {
+fn inline(line: &str, exists: &dyn Fn(&str) -> bool, found: &mut Found) -> String {
     let mut out = String::new();
     let mut rest = line;
     while let Some(c) = rest.chars().next() {
@@ -35,7 +204,7 @@ fn inline(line: &str, exists: &dyn Fn(&str) -> bool, links: &mut Vec<String>) ->
                 let name = slug(target);
                 let class = if exists(&name) { "" } else { " class=\"new\"" };
                 out += &format!("<a href=\"{}\"{class}>{}</a>", href(&name), esc(label));
-                links.push(name);
+                found.links.push(name);
             }
             rest = after;
         } else if rest.starts_with("http://") || rest.starts_with("https://") {
@@ -51,39 +220,65 @@ fn inline(line: &str, exists: &dyn Fn(&str) -> bool, links: &mut Vec<String>) ->
     out
 }
 
-/// A page: text shown as typed, plus {{{art}}}, {{{anim ms}}} and {{{html}}} blocks.
+/// A page: text shown as typed, plus {{{art}}}, {{{anim}}}, {{{gen}}}, {{{bg}}} and {{{html}}} blocks.
 /// Guest pages get no raw html: their html blocks are shown as text.
-pub fn render(text: &str, guest: bool, exists: &dyn Fn(&str) -> bool, links: &mut Vec<String>) -> String {
+pub fn render(text: &str, guest: bool, exists: &dyn Fn(&str) -> bool, found: &mut Found) -> String {
     let mut out = String::new();
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
         if let Some(head) = line.strip_prefix("{{{") {
-            let (kind, arg) = head.trim().split_once(' ').unwrap_or((head.trim(), ""));
-            let body = lines.by_ref().take_while(|l| l.trim_end() != "}}}").collect::<Vec<_>>().join("\n");
+            let mut args = head.split_whitespace();
+            let kind = args.next().unwrap_or("");
+            let body = lines.by_ref().take_while(|l| l.trim_end() != "}}}").collect::<Vec<_>>();
             match kind {
-                "html" if !guest => out += &body,
+                "html" if !guest => out += &body.join("\n"),
                 "anim" => {
-                    out += &format!("<span class=\"art anim\" data-ms=\"{}\">", arg.trim().parse().unwrap_or(200));
-                    for (i, frame) in body.split("\n---\n").enumerate() {
+                    out += &format!("<span class=\"art anim\" data-ms=\"{}\">", args.next().and_then(|a| a.parse().ok()).unwrap_or(200));
+                    for (i, frame) in body.join("\n").split("\n---\n").enumerate() {
                         let on = if i == 0 { " class=\"on\"" } else { "" };
                         out += &format!("<span{on}>{}</span>", esc(frame));
                     }
                     out += "</span>";
                 }
-                _ => out += &format!("<span class=\"art\">{}</span>", esc(&body)),
+                "gen" | "bg" => {
+                    let size = (kind == "gen").then(|| args.next()).flatten().and_then(|a| a.split_once('x'));
+                    let (w, h) = size.and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))).unwrap_or((32, 16));
+                    let (w, h) = if kind == "bg" { (160, 60) } else { (w.clamp(1, 256), h.clamp(1, 256)) };
+                    let ms = args.next().and_then(|a| a.parse::<u32>().ok()).unwrap_or(100).max(30);
+                    let ramp = args.next().unwrap_or(RAMP).replace('_', " ");
+                    let src = body.join(" ").trim().to_string();
+                    match parse(&src) {
+                        Ok(expr) => {
+                            let class = if kind == "bg" { "art gen bg" } else { "art gen" };
+                            out += &format!(
+                                "<span class=\"{class}\" data-w=\"{w}\" data-h=\"{h}\" data-ms=\"{ms}\" data-ramp=\"{}\" data-expr=\"{}\">{}</span>",
+                                esc(&ramp),
+                                esc(&src),
+                                esc(&frame(&expr, &ramp, w, h, 0))
+                            );
+                            found.gens.push(src);
+                        }
+                        Err(why) => {
+                            out += &format!("<span class=\"art new\">{}\n^ {kind}: {}</span>", esc(&src), esc(&why));
+                            found.errors.push(format!("{kind} block `{src}`: {why}"));
+                        }
+                    }
+                }
+                _ => out += &format!("<span class=\"art\">{}</span>", esc(&body.join("\n"))),
             }
         } else if line.starts_with('#') && line.trim_start_matches('#').starts_with(' ') {
-            out += &format!("<strong>{}</strong>\n", inline(line, exists, links));
+            out += &format!("<strong>{}</strong>\n", inline(line, exists, found));
         } else {
-            out += &inline(line, exists, links);
+            out += &inline(line, exists, found);
             out.push('\n');
         }
     }
     out
 }
 
-// The wasm side. The page calls alloc, copies a string in, and hands it to render_page,
-// which takes ownership of both strings and returns a 4-byte length followed by the html.
+// The wasm side. The page calls alloc, copies a string in, and passes it to one of the
+// functions below. Each takes ownership of its strings and returns a 4-byte length
+// followed by the result.
 
 static OUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
@@ -97,13 +292,27 @@ unsafe fn take(ptr: *mut u8, len: usize) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+fn give(result: String) -> *const u8 {
+    let mut out = OUT.lock().unwrap();
+    *out = (result.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(result.as_bytes());
+    out.as_ptr()
+}
+
 /// `names` is the list of existing pages, one per line.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn render_page(text: *mut u8, text_len: usize, names: *mut u8, names_len: usize, guest: u32) -> *const u8 {
     let (text, names) = unsafe { (take(text, text_len), take(names, names_len)) };
-    let html = render(&text, guest != 0, &|name| names.lines().any(|l| l == name), &mut vec![]);
-    let mut out = OUT.lock().unwrap();
-    *out = (html.len() as u32).to_le_bytes().to_vec();
-    out.extend_from_slice(html.as_bytes());
-    out.as_ptr()
+    give(render(&text, guest != 0, &|name| names.lines().any(|l| l == name), &mut Found::default()))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gen_frame(expr: *mut u8, expr_len: usize, ramp: *mut u8, ramp_len: usize, w: u32, h: u32, t: u32) -> *const u8 {
+    let (expr, ramp) = unsafe { (take(expr, expr_len), take(ramp, ramp_len)) };
+    give(parse(&expr).map(|e| frame(&e, &ramp, w, h, t)).unwrap_or_default())
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn node_id(raw: *mut u8, len: usize) -> *const u8 {
+    give(fnv(unsafe { take(raw, len) }.as_bytes()))
 }
