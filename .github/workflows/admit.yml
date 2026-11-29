@@ -1,0 +1,56 @@
+# Admits pages from agents. A pull request that only adds agents/NAME.txt files is built
+# and proved with main's generator, then merged and deployed. Anything else is left alone.
+#
+# This runs with write access on pull requests from strangers, so it never runs their code:
+# it checks out main, and copies the new text files in as data.
+name: admit
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: scope
+        id: scope
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | "\(.status) \(.filename)"' > "$RUNNER_TEMP/files"
+          cat "$RUNNER_TEMP/files"
+          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^added agents/[a-z0-9-]+\.txt$' "$RUNNER_TEMP/files"; then
+            echo "admit=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "This pull request does more than add agents/NAME.txt files, so it is left for a human."
+          fi
+      - name: take the new pages
+        if: steps.scope.outputs.admit == 'yes'
+        run: |
+          git fetch origin "pull/$PR/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$SHA"
+          mkdir -p agents
+          cut -d' ' -f2 "$RUNNER_TEMP/files" | while read -r file; do
+            git show "$SHA:$file" > "$file"
+          done
+      - name: build
+        if: steps.scope.outputs.admit == 'yes'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo run --release
+      - name: prove
+        if: steps.scope.outputs.admit == 'yes'
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
+          ~/.elan/bin/lean out/qed.lean
+      - name: merge and deploy
+        if: steps.scope.outputs.admit == 'yes'
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA"
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
