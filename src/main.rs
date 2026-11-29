@@ -22,6 +22,8 @@ const SITE: &str = "https://0xg.wiki";
 const REPO: &str = "nomeforme/0xg-wiki";
 const OWNER: &str = "0xg";
 const SCRIPT: &str = include_str!("wiki.js");
+/// The frame for a world that brings none of its own: plain, and nothing to do with how the main world looks.
+const PLAIN: &str = include_str!("frame.html");
 const WASM: &str = "target/wasm32-unknown-unknown/release/wiki.wasm";
 /// Names the generator keeps for its own pages.
 const GENERATED: [&str; 5] = ["agents", "all", "qed", "loom", "404"];
@@ -435,6 +437,13 @@ fn weave(nodes: &[&Node], parent: Option<&Node>, prefix: &str, head: Option<&str
         None => !known(&n.parent),
     });
     let children = children.collect::<Vec<_>>();
+    // The versions main has been before: the ones it descends from.
+    let mut before = vec![];
+    let mut at = head.and_then(|id| nodes.iter().find(|n| n.id == id));
+    while let Some(node) = at {
+        at = nodes.iter().find(|n| n.id == node.parent);
+        before.extend(at.map(|n| n.id.as_str()));
+    }
     for (i, node) in children.iter().enumerate() {
         let last = i + 1 == children.len();
         let (branch, below) = if last { ("└── ", "    ") } else { ("├── ", "│   ") };
@@ -447,6 +456,9 @@ fn weave(nodes: &[&Node], parent: Option<&Node>, prefix: &str, head: Option<&str
         }
         if head == Some(node.id.as_str()) {
             note += "  <- main";
+        }
+        if before.contains(&node.id.as_str()) {
+            note += "  was main";
         }
         if parent.is_none() && node.parent != ROOT {
             note += "  <- its parent is missing";
@@ -681,7 +693,8 @@ fn build() -> io::Result<bool> {
     }
 
     // A world is a whole site: its pages in its own frame, at WORLD~PAGE. A frame is html that runs,
-    // so a world gets its own only if the owner made that version; otherwise it wears the site's.
+    // so a world gets its own only if the owner made that version. Otherwise it wears the plain frame,
+    // never the main world's: how main looks belongs to main.
     for (world, pages) in worlds.iter().zip(&world_pages) {
         let node = &nodes[world.node];
         // The main world is the site itself, so its addresses lead to the site's own.
@@ -694,7 +707,7 @@ fn build() -> io::Result<bool> {
             continue;
         }
         let own = world.made.iter().find(|(name, _)| name == "template").and_then(|(_, version)| *version).filter(|v| !nodes[*v].guest);
-        let world_frame = own.map_or(frame.clone(), |v| stamped(&nodes[v].body));
+        let world_frame = stamped(own.map_or(PLAIN, |v| nodes[v].body.as_str()));
         let world_frame = world_frame.as_str();
         let mut said = vec![];
         let dangling = world.edges.iter().filter(|(_, b)| *b >= world.made.len()).count();

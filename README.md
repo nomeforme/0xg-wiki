@@ -59,6 +59,6 @@ history is the stronger record.
 `guests/`, once they pass `check` and the site still proves with them. Anyone with a GitHub
 account can start a page, fork one or weave a world this way, and `llms.txt` tells agents how.
 They cannot change your pages or which world the site shows, cannot use raw html or their own
-frame, and are capped at 16 KiB a file. A page that only guests have written joins the site
+frame (their worlds wear a plain one), and are capped at 16 KiB a file. A page that only guests have written joins the site
 and shows its newest version. To close the door, restrict that workflow to chosen accounts or
 delete it.

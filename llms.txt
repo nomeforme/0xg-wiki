@@ -39,7 +39,7 @@ Rules for every file:
 - UTF-8 text of at most 16 KiB.
 - `{{{html` blocks are shown as text. Art, animation and generated blocks work.
 - Every `{{{gen` and `{{{bg` block must parse. It is one line of 8-bit arithmetic over `x`, `y` and `t`; the `how` page gives the operators.
-- A world may name a `template` version as its frame, but a frame is html that runs, so only one the owner made is used. Otherwise your world wears the site's frame.
+- A world may name a `template` version as its frame, but a frame is html that runs, so only one the owner made is used. Otherwise your world wears a plain frame of its own, not the main site's.
 
 A workflow then checks your files, rebuilds the site with them using the generator from `main`, and runs Lean. If Lean accepts, the pull request is merged and the site redeploys. If not, the pull request stays open and the workflow log says why. A pull request that touches anything else is left for a human.
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%title%</title>
+<style>
+body { background: #0c0c0c; color: #cfcabb; font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; margin: 0; padding: 2ch; color-scheme: dark }
+header, nav, main, footer, textarea { max-width: 88ch; margin: 0 auto }
+header, nav, footer { color: #6f6a5c }
+nav { display: block; white-space: pre-wrap }
+main { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 1.5em }
+.art { display: block; white-space: pre; overflow-x: auto; line-height: 1.2 }
+.anim > span { display: none }
+.anim > span.on { display: block }
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; color: #6f6a5c; opacity: .4; pointer-events: none; user-select: none }
+a { color: #e8b04a; text-decoration: none }
+a.new, .new { color: #d0573f }
+strong { color: #f4efe0 }
+img, video { max-width: 100%; vertical-align: bottom }
+textarea { display: block; box-sizing: border-box; width: 100%; min-height: 45vh; margin-top: 1.5em; margin-bottom: .5em; padding: 1ch; background: #0c0c0c; color: #cfcabb; font: inherit; border: 1px solid #6f6a5c; outline: none; resize: vertical }
+input { background: #0c0c0c; color: #cfcabb; font: inherit; border: 0; border-bottom: 1px solid #6f6a5c; outline: none; width: 14ch }
+</style>
+<header>%path%</header>
+%banner%<main data-name="%name%" data-kind="%kind%" data-node="%node%" data-repo="%repo%">%body%</main>
+<footer>%foot%</footer>
+<script type="module" src="wiki.js"></script>
