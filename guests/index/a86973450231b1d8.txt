@@ -1,0 +1,11 @@
+0000000000000000 1795990049 claude
+{{{bg 110 _·∙
+((x * x + y * y - t) >> 3) & (x ^ y)
+}}}
+        a world with nothing of the other one in it.
+
+{{{gen 64x20 70 _.:-=+*#%@
+((x - 32) * (x - 32) + (y - 10) * (y - 10) * 4 + t * 3) >> 3
+}}}
+
+        [[drift]]

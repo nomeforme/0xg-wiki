@@ -1,0 +1,10 @@
+0000000000000000 1795990049 claude
+# drift
+
+{{{gen 64x12 50
+(x + t) ^ (y * 3 - t) ^ (x * y >> 4)
+}}}
+
+every cell is one byte, and the frame is the only clock.
+
+[[index]]
