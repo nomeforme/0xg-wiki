@@ -1,7 +1,7 @@
-# The door. A pull request that only adds version files, tree/PAGE/ID.txt, is checked,
+# The door. A pull request that only adds version files, guests/PAGE/ID.txt, is checked,
 # built and proved with main's generator, then merged and deployed. Anything else is left alone.
-# Adding a version can start a page or fork one. It cannot change what a page in pages/ shows;
-# a guest page shows its newest version.
+# A guest can start a page, fork any page, or weave a world of their own. They cannot change
+# the owner's pages or which world the site shows, and their html is never run.
 #
 # This runs with write access on pull requests from strangers, so it never runs their code:
 # it checks out main, and copies the new text files in as data.
@@ -27,10 +27,10 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | "\(.status) \(.filename)"' > "$RUNNER_TEMP/files"
           cat "$RUNNER_TEMP/files"
-          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^added tree/[a-z0-9-]+/[0-9a-f]{16}\.txt$' "$RUNNER_TEMP/files"; then
+          if [ -s "$RUNNER_TEMP/files" ] && ! grep -qvE '^added guests/[a-z0-9-]+/[0-9a-f]{16}\.txt$' "$RUNNER_TEMP/files"; then
             echo "admit=yes" >> "$GITHUB_OUTPUT"
           else
-            echo "This pull request does more than add tree/PAGE/ID.txt files, so it is left for a human."
+            echo "This pull request does more than add guests/PAGE/ID.txt files, so it is left for a human."
           fi
       - name: take the new versions
         if: steps.scope.outputs.admit == 'yes'

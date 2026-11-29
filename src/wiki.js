@@ -52,7 +52,9 @@ async function animate() {
 async function edit() {
   if (document.querySelector('textarea')) return
   await wasm()
-  const { name, kind, node, repo } = data
+  const { name, kind, repo } = data
+  // A page knows the version it shows and, when it belongs to one, the world it is shown in.
+  const [node, world] = data.node.split(' ')
   const github = `https://github.com/${repo}`
   const names = await fetch('names.txt').then(r => r.text())
   const source = kind === 'new' ? `# ${name}\n\n`
@@ -71,15 +73,19 @@ async function edit() {
     const r = await fetch(url, { method: 'PUT', body })
     r.ok ? location.href = await r.text() : bar.append('failed ')
   }
+  // Saving moves main forward. Forking from a world makes a new world beside it, with this page changed.
+  // Forking a lone version adds a version and nothing else.
   const actions = local ? [
-    kind !== 'version' && ['save', () => put_to(`save/${name}`, box.value)],
-    ['fork', () => put_to(`fork/${name}/${parent}`, box.value)],
-    kind === 'version' && ['make this version main', () => put_to(`main/${name}/${node}`, '')],
+    (kind === 'main' || kind === 'new') && ['save', () => put_to(`save/${name}`, box.value)],
+    world ? ['fork into a new world', () => put_to(`fork/${world}/${name}`, box.value)]
+      : ['fork', () => put_to(`leaf/${name}/${parent}`, box.value)],
+    kind === 'world' && ['make this world main', () => put_to(`main/${world}`, '')],
+    kind === 'version' && ['make this version main', () => put_to(name === 'world' ? `main/${node}` : `pick/${name}/${node}`, '')],
   ] : [
     kind === 'main' && ['save on github (copies the text, paste it there)', () => (navigator.clipboard.writeText(box.value), `${github}/edit/main/pages/${name}.txt`)],
     kind === 'new' && ['save on github', () => `${github}/new/main?filename=pages/${name}.txt&value=${encodeURIComponent(box.value)}`],
     [kind === 'new' ? 'add as a guest page on github' : 'fork on github',
-      () => `${github}/new/main?filename=tree/${name}/${get(w.node_id(...put(version())))}.txt&value=${encodeURIComponent(version())}`],
+      () => `${github}/new/main?filename=guests/${name}/${get(w.node_id(...put(version())))}.txt&value=${encodeURIComponent(version())}`],
   ]
   if (!local) bar.append(who, ' ')
   for (const [label, act] of actions.filter(Boolean)) {

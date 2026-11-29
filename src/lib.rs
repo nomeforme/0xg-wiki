@@ -184,7 +184,7 @@ pub struct Found {
 }
 
 /// One line of text: [[links]], ![[media]] and bare URLs become HTML, the rest is escaped.
-fn inline(line: &str, exists: &dyn Fn(&str) -> bool, found: &mut Found) -> String {
+fn inline(line: &str, place: &dyn Fn(&str) -> Option<String>, found: &mut Found) -> String {
     let mut out = String::new();
     let mut rest = line;
     while let Some(c) = rest.chars().next() {
@@ -202,8 +202,10 @@ fn inline(line: &str, exists: &dyn Fn(&str) -> bool, found: &mut Found) -> Strin
                 out += &format!("<a href=\"{}\">{}</a>", esc(target.trim()), esc(label));
             } else {
                 let name = slug(target);
-                let class = if exists(&name) { "" } else { " class=\"new\"" };
-                out += &format!("<a href=\"{}\"{class}>{}</a>", href(&name), esc(label));
+                match place(&name) {
+                    Some(to) => out += &format!("<a href=\"{to}\">{}</a>", esc(label)),
+                    None => out += &format!("<a href=\"{name}\" class=\"new\">{}</a>", esc(label)),
+                }
                 found.links.push(name);
             }
             rest = after;
@@ -222,7 +224,8 @@ fn inline(line: &str, exists: &dyn Fn(&str) -> bool, found: &mut Found) -> Strin
 
 /// A page: text shown as typed, plus {{{art}}}, {{{anim}}}, {{{gen}}}, {{{bg}}} and {{{html}}} blocks.
 /// Guest pages get no raw html: their html blocks are shown as text.
-pub fn render(text: &str, guest: bool, exists: &dyn Fn(&str) -> bool, found: &mut Found) -> String {
+/// `place` says where a page name leads, or None if there is no such page.
+pub fn render(text: &str, guest: bool, place: &dyn Fn(&str) -> Option<String>, found: &mut Found) -> String {
     let mut out = String::new();
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
@@ -267,9 +270,9 @@ pub fn render(text: &str, guest: bool, exists: &dyn Fn(&str) -> bool, found: &mu
                 _ => out += &format!("<span class=\"art\">{}</span>", esc(&body.join("\n"))),
             }
         } else if line.starts_with('#') && line.trim_start_matches('#').starts_with(' ') {
-            out += &format!("<strong>{}</strong>\n", inline(line, exists, found));
+            out += &format!("<strong>{}</strong>\n", inline(line, place, found));
         } else {
-            out += &inline(line, exists, found);
+            out += &inline(line, place, found);
             out.push('\n');
         }
     }
@@ -303,7 +306,8 @@ fn give(result: String) -> *const u8 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn render_page(text: *mut u8, text_len: usize, names: *mut u8, names_len: usize, guest: u32) -> *const u8 {
     let (text, names) = unsafe { (take(text, text_len), take(names, names_len)) };
-    give(render(&text, guest != 0, &|name| names.lines().any(|l| l == name), &mut Found::default()))
+    let place = |name: &str| names.lines().any(|l| l == name).then(|| href(name).to_string());
+    give(render(&text, guest != 0, &place, &mut Found::default()))
 }
 
 #[unsafe(no_mangle)]

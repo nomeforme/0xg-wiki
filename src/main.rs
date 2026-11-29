@@ -1,9 +1,13 @@
 // 0xg.wiki: pages/*.txt and the version tree in tree/ -> out/, with a Lean proof of the result.
 //
-//   cargo run                          record changed pages as new versions, build, prove
+//   cargo run                          record changed pages as new versions and a new world, build, prove
 //   cargo run serve [port]             preview and edit at 127.0.0.1 (default port 8421)
 //   cargo run fork NAME PARENT AUTHOR  read text on stdin, add it as a version of NAME (PARENT `-` starts a page)
 //   cargo run check FILE...            would these version files be admitted?
+//
+// Everything is a version: tree/PAGE/ID.txt is the owner's, guests/PAGE/ID.txt came in through the door.
+// The page called `world` is special. Each of its versions lists which version of which page makes up
+// a whole site, and tree/world/main names the world the site shows.
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -32,8 +36,8 @@ static BUILD: Mutex<()> = Mutex::new(());
 static FRAME: Mutex<String> = Mutex::new(String::new());
 static CHECKED: Mutex<Option<(String, Proof)>> = Mutex::new(None);
 
-/// One version of one page: tree/PAGE/ID.txt. The file is a header line, `PARENT TIME AUTHOR`,
-/// then the text. ID is the hash of the whole file, so a version cannot change without changing name.
+/// One version of one page. The file is a header line, `PARENT TIME AUTHOR`, then the text.
+/// ID is the hash of the whole file, so a version cannot change without changing name.
 struct Node {
     page: String,
     id: String,
@@ -42,6 +46,7 @@ struct Node {
     by: String,
     body: String,
     raw: String,
+    guest: bool,
 }
 
 #[derive(Clone)]
@@ -69,7 +74,7 @@ fn date(time: u64) -> String {
     format!("{:04}-{m:02}-{d:02} {:02}:{:02}", yoe + era * 400 + (m <= 2) as i64, time % 86400 / 3600, time % 3600 / 60)
 }
 
-fn read_node(page: &str, path: &Path) -> Result<Node, String> {
+fn read_node(page: &str, path: &Path, guest: bool) -> Result<Node, String> {
     let raw = fs::read_to_string(path).map_err(|_| "not readable as utf-8 text".to_string())?;
     let (head, body) = raw.split_once('\n').unwrap_or((&raw, ""));
     let fields = head.split(' ').collect::<Vec<_>>();
@@ -80,57 +85,112 @@ fn read_node(page: &str, path: &Path) -> Result<Node, String> {
     if path.file_name().is_none_or(|f| f.to_string_lossy() != format!("{id}.txt")) {
         return Err(format!("the file should be called {id}.txt, the hash of its contents"));
     }
+    if page == "world" {
+        entries(body)?;
+    }
     let (parent, time, by) = (fields[0].to_string(), fields[1].parse().unwrap_or(0), fields[2].to_string());
-    Ok(Node { page: page.to_string(), id, parent, time, by, body: body.to_string(), raw: raw.clone() })
+    Ok(Node { page: page.to_string(), id, parent, time, by, body: body.to_string(), raw: raw.clone(), guest })
 }
 
-/// Every version on disk, oldest first within a page, and each page's `main` pointer.
-fn load(problems: &mut Vec<String>) -> (Vec<Node>, BTreeMap<String, String>) {
-    let (mut nodes, mut mains) = (vec![], BTreeMap::new());
-    for dir in fs::read_dir("tree").into_iter().flatten().flatten().map(|d| d.path()).filter(|p| p.is_dir()) {
-        let page = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
-        if !usable(&page) {
-            problems.push(format!("tree/{page}: not a usable page name"));
-            continue;
+/// A world's text: one `PAGE ID` per line, the version of each page that the world is made of.
+fn entries(body: &str) -> Result<Vec<(String, String)>, String> {
+    let mut list: Vec<(String, String)> = vec![];
+    for line in body.lines().filter(|l| !l.trim().is_empty()) {
+        match line.split(' ').collect::<Vec<_>>()[..] {
+            [name, id] if usable(name) && name != "world" && is_id(id) && !list.iter().any(|(n, _)| n == name) => list.push((name.to_string(), id.to_string())),
+            _ => return Err(format!("a world is lines of `PAGE ID`, one per page; this is not: {line}")),
         }
-        for file in fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()) {
-            if file.file_name().is_some_and(|f| f == "main") {
-                mains.insert(page.clone(), fs::read_to_string(&file).unwrap_or_default().trim().to_string());
+    }
+    Ok(list)
+}
+
+/// Every version on disk, oldest first within a page.
+fn load(problems: &mut Vec<String>) -> Vec<Node> {
+    let mut nodes: Vec<Node> = vec![];
+    for (root, guest) in [("tree", false), ("guests", true)] {
+        for dir in fs::read_dir(root).into_iter().flatten().flatten().map(|d| d.path()).filter(|p| p.is_dir()) {
+            let page = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+            if !usable(&page) {
+                problems.push(format!("{root}/{page}: not a usable page name"));
                 continue;
             }
-            match read_node(&page, &file) {
-                Ok(node) => nodes.push(node),
-                Err(why) => problems.push(format!("{}: {why}", file.display())),
+            for file in fs::read_dir(&dir).into_iter().flatten().flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e == "txt")) {
+                match read_node(&page, &file, guest) {
+                    Ok(node) if nodes.iter().any(|m| m.page == node.page && m.id == node.id) => {}
+                    Ok(node) => nodes.push(node),
+                    Err(why) => problems.push(format!("{}: {why}", file.display())),
+                }
             }
         }
     }
     nodes.sort_by(|a, b| (&a.page, a.time, &a.id).cmp(&(&b.page, b.time, &b.id)));
-    (nodes, mains)
+    nodes
+}
+
+fn find(nodes: &[Node], page: &str, id: &str) -> Option<usize> {
+    nodes.iter().position(|n| n.page == page && n.id == id)
+}
+
+/// The world the site shows, and what it is made of.
+fn main_world(nodes: &[Node]) -> (Option<usize>, BTreeMap<String, String>) {
+    let id = fs::read_to_string("tree/world/main").unwrap_or_default();
+    let world = find(nodes, "world", id.trim());
+    (world, world.and_then(|k| entries(&nodes[k].body).ok()).into_iter().flatten().collect())
 }
 
 fn write_node(page: &str, parent: &str, by: &str, body: &str) -> io::Result<String> {
     let time = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let raw = format!("{parent} {time} {by}\n{body}");
     let id = fnv(raw.as_bytes());
-    fs::create_dir_all(Path::new("tree").join(page))?;
-    fs::write(Path::new("tree").join(page).join(format!("{id}.txt")), raw)?;
+    let dir = Path::new(if by == OWNER { "tree" } else { "guests" }).join(page);
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join(format!("{id}.txt")), raw)?;
     Ok(id)
 }
 
-/// Record every page in pages/ whose text differs from its main version as a new version on main.
-fn record() -> io::Result<()> {
-    let (nodes, mains) = load(&mut vec![]);
+fn world_text(map: &BTreeMap<String, String>) -> String {
+    map.iter().map(|(name, id)| format!("{name} {id}\n")).collect()
+}
+
+/// A new world made from `parent`, set as main.
+fn crown(parent: &str, map: &BTreeMap<String, String>) -> io::Result<String> {
+    let id = write_node("world", parent, OWNER, &world_text(map))?;
+    fs::write("tree/world/main", &id)?;
+    eprintln!("main is now world {id}");
+    Ok(id)
+}
+
+/// The owner's pages as they stand in pages/, by name.
+fn working() -> io::Result<BTreeMap<String, String>> {
+    let mut pages = BTreeMap::new();
     for path in fs::read_dir("pages")?.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")) {
         let name = slug(&path.file_stem().unwrap_or_default().to_string_lossy());
-        let text = fs::read_to_string(&path)?;
-        let head = mains.get(&name).and_then(|id| nodes.iter().find(|n| n.page == name && n.id == *id));
-        if usable(&name) && head.is_none_or(|h| h.body != text) {
-            let id = write_node(&name, head.map_or(ROOT, |h| &h.id), OWNER, &text)?;
-            fs::write(Path::new("tree").join(&name).join("main"), &id)?;
-            eprintln!("recorded {name}@{id}");
+        if usable(&name) && name != "world" {
+            pages.insert(name, fs::read_to_string(&path)?);
         }
     }
-    Ok(())
+    Ok(pages)
+}
+
+/// Record pages/ as it stands: a new version of each page whose text changed, and, if anything
+/// changed, a new world on main made of them. Returns whether there was anything to record.
+fn record() -> io::Result<bool> {
+    let nodes = load(&mut vec![]);
+    let (world, map) = main_world(&nodes);
+    let mut next = BTreeMap::new();
+    for (name, text) in working()? {
+        let head = map.get(&name).and_then(|id| find(&nodes, &name, id));
+        let id = match head {
+            Some(k) if nodes[k].body == text => nodes[k].id.clone(),
+            _ => write_node(&name, head.map_or(ROOT, |k| &nodes[k].id), OWNER, &text)?,
+        };
+        next.insert(name, id);
+    }
+    let changed = next != map || world.is_none();
+    if changed {
+        crown(world.map_or(ROOT, |k| &nodes[k].id), &next)?;
+    }
+    Ok(changed)
 }
 
 fn lean_string(s: &str) -> String {
@@ -151,23 +211,41 @@ fn list<T: ToString>(items: impl IntoIterator<Item = T>) -> String {
     items.into_iter().map(|i| i.to_string()).collect::<Vec<_>>().join(", ")
 }
 
-/// The whole site as a Lean file: the link graph, the version tree, and the generative blocks.
+/// A world, worked out: the versions it is made of and what is true of it.
+struct World {
+    node: usize,
+    /// (page, its version), with the index page first when there is one.
+    made: Vec<(String, Option<usize>)>,
+    /// Links between its pages, by position in `made`. A target of made.len() leads nowhere.
+    edges: Vec<(usize, usize)>,
+    closed: bool,
+    connected: bool,
+}
+
+/// The theorems that are about one thing: a page ("p:NAME"), a version ("v:PAGE@ID") or a world ("w:ID").
+type Local = BTreeMap<String, Vec<String>>;
+
+/// The whole site as a Lean file: the link graph, the version tree, the worlds and the generative blocks.
 /// An out-of-range number stands for something that does not exist, and breaks the theorem that needs it.
-fn lean(names: &[String], edges: &[(usize, usize)], nodes: &[Node], heads: &[(usize, usize)], gens: &[String]) -> String {
-    let count = nodes.len();
-    let page_of = |page: &str| names.iter().position(|n| n == page).unwrap_or(names.len());
+fn lean(names: &[String], edges: &[(usize, usize)], nodes: &[Node], main: Option<usize>, worlds: &[World], gens: &[String]) -> (String, Local) {
+    let (n, count) = (names.len(), nodes.len());
+    let mut trees = nodes.iter().map(|node| node.page.as_str()).collect::<Vec<_>>();
+    trees.dedup();
+    let tree_of = |page: &str| trees.iter().position(|t| *t == page).unwrap_or(trees.len());
     let parents = nodes.iter().map(|node| {
         if node.parent == ROOT {
             return count;
         }
-        let same = nodes.iter().position(|m| m.id == node.parent && m.page == node.page);
-        same.or_else(|| nodes.iter().position(|m| m.id == node.parent)).unwrap_or(count + 1)
+        find(nodes, &node.page, &node.parent).or_else(|| nodes.iter().position(|m| m.id == node.parent)).unwrap_or(count + 1)
     });
+    let mut local = Local::new();
     let mut out = format!(
         "/-
   0xg.wiki, as theorems about itself.
   Written by the site from its own files on every build, and checked by Lean
   before every deploy. Pages and versions are numbered in the order listed.
+  The general theorems come first; after them, the same facts stated one page,
+  one version and one world at a time.
 -/
 set_option maxRecDepth 100000
 
@@ -179,12 +257,12 @@ def n : Nat := {n}
 /-- (a, b): page a links to page b. A target of n is a page that does not exist. -/
 def links : List (Nat × Nat) := [{links}]
 
-def step (seen : List Nat) : List Nat :=
+def step (links : List (Nat × Nat)) (seen : List Nat) : List Nat :=
   seen ++ (links.filter (fun l => seen.contains l.1)).map (·.2)
 
-def reach : Nat → List Nat → List Nat
+def reach (links : List (Nat × Nat)) : Nat → List Nat → List Nat
   | 0, seen => seen
-  | k + 1, seen => reach k (step seen)
+  | k + 1, seen => reach links k (step links seen)
 
 theorem named : pages.length = n := rfl
 
@@ -192,20 +270,20 @@ theorem named : pages.length = n := rfl
 theorem closed : ∀ l ∈ links, l.2 < n := by decide
 
 /-- Every page can be reached from the index. -/
-theorem connected : ∀ p ∈ List.range n, p ∈ reach n [0] := by decide
+theorem connected : ∀ p ∈ List.range n, p ∈ reach links n [0] := by decide
 
 /-! ## The loom: every version of every page -/
 
+/-- The pages that have versions. -/
+def trees : List String := [{trees}]
+def t : Nat := {t}
 def count : Nat := {count}
 
 /-- The version each version was made from. count marks a first version; count + 1, a parent that is missing. -/
 def parent : List Nat := [{parents}]
 
-/-- The page each version belongs to. -/
+/-- The page each version belongs to, as a position in trees. -/
 def home : List Nat := [{homes}]
-
-/-- (page, version): the version each page currently shows. -/
-def heads : List (Nat × Nat) := [{heads}]
 
 def climb : Nat → Nat → Bool
   | 0, _ => false
@@ -218,10 +296,7 @@ theorem rooted : ∀ k ∈ List.range count, climb count k = true := by decide
 
 /-- A version's parent is a version of the same page. -/
 theorem housed : ∀ k ∈ List.range count,
-    parent.getD k 0 = count ∨ home.getD (parent.getD k 0) n = home.getD k n := by decide
-
-/-- The version a page shows is one of its own. -/
-theorem shown : ∀ h ∈ heads, h.2 < count ∧ home.getD h.2 n = h.1 := by decide
+    parent.getD k 0 = count ∨ home.getD (parent.getD k 0) t = home.getD k t := by decide
 
 /-- FNV-1a, 64 bits, over the bytes of a version's file. -/
 def fnv (s : String) : Nat :=
@@ -235,27 +310,63 @@ def texts : List String := [{texts}]
 theorem intact : texts.map fnv = ids := by native_decide
 ",
         pages = list(names.iter().map(|n| format!("\"{n}\""))),
-        n = names.len(),
         links = list(edges.iter().map(|(a, b)| format!("({a}, {b})"))),
+        trees = list(trees.iter().map(|t| format!("\"{t}\""))),
+        t = trees.len(),
         parents = list(parents),
-        homes = list(nodes.iter().map(|node| page_of(&node.page))),
-        heads = list(heads.iter().map(|(p, k)| format!("({p}, {k})"))),
+        homes = list(nodes.iter().map(|node| tree_of(&node.page))),
         ids = list(nodes.iter().map(|node| format!("0x{}", node.id))),
         texts = nodes.iter().map(|node| lean_string(&node.raw)).collect::<Vec<_>>().join(",\n"),
     );
+    // A theorem about one thing: written into the file, and kept to show on that thing's own page.
+    let mut state = |out: &mut String, key: String, name: String, claim: String, by: &str| {
+        *out += &format!("theorem {name} : {claim} := by {by}\n");
+        local.entry(key).or_default().push(format!("theorem {name} :\n    {claim}"));
+    };
+
+    out += "\n/-! ## Page by page -/\n";
+    for (i, name) in names.iter().enumerate() {
+        out += &format!("\n/-! {name} -/\n");
+        state(&mut out, format!("p:{name}"), format!("p{i}_lands"), format!("∀ l ∈ links, l.1 = {i} → l.2 < n"), "decide");
+        state(&mut out, format!("p:{name}"), format!("p{i}_reached"), format!("{i} ∈ reach links n [0]"), "decide");
+    }
+    out += "\n/-! ## Version by version -/\n";
+    for (k, node) in nodes.iter().enumerate() {
+        let key = format!("v:{}@{}", node.page, node.id);
+        out += &format!("\n/-! {}@{} -/\n", node.page, node.id);
+        state(&mut out, key.clone(), format!("v{k}_rooted"), format!("climb count {k} = true"), "decide");
+        state(&mut out, key.clone(), format!("v{k}_housed"), format!("parent.getD {k} 0 = count ∨ home.getD (parent.getD {k} 0) t = home.getD {k} t"), "decide");
+        state(&mut out, key, format!("v{k}_intact"), format!("fnv (texts.getD {k} \"\") = 0x{}", node.id), "native_decide");
+    }
+
+    out += "\n/-! ## World by world\n\nA world is a version of the page `world`: a list of which version of which page makes up a site.\nwoven: it is made only of versions that exist, each under its own page's name.\nclosed and connected are stated for a world only when they are true of it. -/\n";
+    if let Some(k) = main {
+        out += &format!("\n/-- The world the site shows. -/\ndef shown : Nat := {k}\n\ntheorem crowned : shown < count ∧ home.getD shown t = {} := by decide\n", tree_of("world"));
+    }
+    for world in worlds {
+        let (id, size) = (&nodes[world.node].id, world.made.len());
+        let key = format!("w:{id}");
+        let weft = world.made.iter().map(|(page, version)| format!("({}, {})", tree_of(page), version.unwrap_or(count)));
+        out += &format!("\n/-! world@{id} -/\ndef links_{id} : List (Nat × Nat) := [{}]\n", list(world.edges.iter().map(|(a, b)| format!("({a}, {b})"))));
+        state(&mut out, key.clone(), format!("woven_{id}"), format!("∀ e ∈ [{}], e.2 < count ∧ home.getD e.2 t = e.1", list(weft)), "decide");
+        if world.closed {
+            state(&mut out, key.clone(), format!("closed_{id}"), format!("∀ l ∈ links_{id}, l.2 < {size}"), "decide");
+        }
+        if world.connected {
+            state(&mut out, key, format!("connected_{id}"), format!("∀ p ∈ List.range {size}, p ∈ reach links_{id} {size} [0]"), "decide");
+        }
+    }
+
     if !gens.is_empty() {
         out += "\n/-! ## Generative blocks: each is a function of the cell (x, y) and the frame t -/\n";
     }
-    for (i, expr) in gens.iter().filter_map(|src| parse(src).ok()).enumerate() {
+    for (i, src) in gens.iter().enumerate() {
+        let Ok(expr) = parse(src) else { continue };
         let calls = SAMPLES.map(|[x, y, t]| format!("gen{i} {x} {y} {t}"));
-        out += &format!(
-            "\ndef gen{i} (x y t : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\ntheorem gen{i}_runs : [{}] = [{}] := by decide\n",
-            expr.lean(),
-            list(calls),
-            list(SAMPLES.map(|vars| expr.eval(vars)))
-        );
+        out += &format!("\ndef gen{i} (x y t : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
+        state(&mut out, format!("g:{src}"), format!("gen{i}_runs"), format!("[{}] = [{}]", list(calls), list(SAMPLES.map(|vars| expr.eval(vars)))), "decide");
     }
-    out
+    (out, local)
 }
 
 /// Run Lean on the proof. In the preview this is repeated only when the proof text changes.
@@ -286,14 +397,13 @@ struct Page<'a> {
     foot: &'a str,
 }
 
-fn page(p: Page) -> String {
+fn page_in(frame: &str, p: Page) -> String {
     let title = match p.path {
         "index" => "0xg.wiki".to_string(),
         "" => "new page · 0xg.wiki".to_string(),
         path => format!("{path} · 0xg.wiki"),
     };
     let banner = if p.banner.is_empty() { String::new() } else { format!("<nav>{}</nav>\n", p.banner) };
-    let frame = FRAME.lock().unwrap();
     frame
         .replace("%title%", &title)
         .replace("%path%", p.path)
@@ -304,6 +414,17 @@ fn page(p: Page) -> String {
         .replace("%banner%", &banner)
         .replace("%foot%", p.foot)
         .replace("%body%", p.body)
+}
+
+fn page(p: Page) -> String {
+    page_in(&FRAME.lock().unwrap(), p)
+}
+
+/// Where a world is entered: its index, or failing that its first page.
+fn door(node: &Node) -> String {
+    let made = entries(&node.body).unwrap_or_default();
+    let first = made.iter().find(|(name, _)| name == "index").or(made.first());
+    format!("{}~{}", node.id, first.map_or("index", |(name, _)| name))
 }
 
 /// A page's versions as a tree, each linked, oldest first.
@@ -318,6 +439,12 @@ fn weave(nodes: &[&Node], parent: Option<&Node>, prefix: &str, head: Option<&str
         let last = i + 1 == children.len();
         let (branch, below) = if last { ("└── ", "    ") } else { ("├── ", "│   ") };
         let mut note = String::new();
+        if node.guest {
+            note += "  guest";
+        }
+        if node.page == "world" {
+            note += &format!("  <a href=\"{}\">enter</a>", door(node));
+        }
         if head == Some(node.id.as_str()) {
             note += "  <- main";
         }
@@ -338,32 +465,32 @@ fn build() -> io::Result<bool> {
     for f in fs::read_dir("media").into_iter().flatten().flatten().filter(|f| f.path().is_file()) {
         fs::copy(f.path(), out.join("media").join(f.file_name()))?;
     }
-    *FRAME.lock().unwrap() = fs::read_to_string("pages/template.txt")?;
+    let frame = fs::read_to_string("pages/template.txt")?;
+    *FRAME.lock().unwrap() = frame.clone();
     let mut problems = vec![];
-    let (nodes, mains) = load(&mut problems);
+    let nodes = load(&mut problems);
+    let (main, main_map) = main_world(&nodes);
+    let main_id = main.map_or(ROOT, |k| &nodes[k].id);
     for node in &nodes {
         fs::create_dir_all(out.join("tree").join(&node.page))?;
         fs::write(out.join("tree").join(&node.page).join(format!("{}.txt", node.id)), &node.raw)?;
     }
 
-    // What each page shows: (text, kind, the version it is). Pages in pages/ are the owner's (`main`).
-    // A page that exists only in the tree is a guest page (`version`), showing its main or latest version.
+    // What the site shows: (text, kind, the version it is). The owner's pages are whatever is in pages/
+    // (`main`). A page that only guests have written joins the site too, showing its newest version (`version`).
     let mut live: BTreeMap<String, (String, &str, Option<usize>)> = BTreeMap::new();
-    let pointed = |page: &str| mains.get(page).and_then(|id| nodes.iter().position(|n| n.page == page && n.id == *id));
-    for path in fs::read_dir("pages")?.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "txt")) {
-        let name = slug(&path.file_stem().unwrap_or_default().to_string_lossy());
-        if usable(&name) {
-            live.insert(name.clone(), (fs::read_to_string(&path)?, "main", pointed(&name)));
-        }
+    for (name, text) in working()? {
+        let head = main_map.get(&name).and_then(|id| find(&nodes, &name, id));
+        live.insert(name, (text, "main", head));
     }
     for (k, node) in nodes.iter().enumerate() {
-        if live.get(&node.page).is_none_or(|(_, kind, _)| *kind == "version") {
-            let head = pointed(&node.page).unwrap_or(k);
-            live.insert(node.page.clone(), (nodes[head].body.clone(), "version", Some(head)));
+        let guests_only = node.page != "world" && nodes.iter().filter(|m| m.page == node.page).all(|m| m.guest);
+        if guests_only && live.get(&node.page).is_none_or(|(_, kind, _)| *kind == "version") {
+            live.insert(node.page.clone(), (node.body.clone(), "version", Some(k)));
         }
     }
     live.entry("index".to_string()).or_insert((String::new(), "main", None));
-    let mut agents = format!("# agents\n\npages left here by agents and guests. anyone may add one, or fork any page,\nand lean checks it before it appears. [[{SITE}/llms.txt|llms.txt]] says how.\n\n");
+    let mut agents = format!("# agents\n\npages left here by agents and guests. anyone may add a page, fork any page,\nor weave a whole world of their own, and lean checks it before it appears.\n[[{SITE}/llms.txt|llms.txt]] says how, and the [[loom]] shows everything there is.\n\n");
     for (name, _) in live.iter().filter(|(_, (_, kind, _))| *kind == "version") {
         agents += &format!("[[{name}]]\n");
     }
@@ -372,15 +499,19 @@ fn build() -> io::Result<bool> {
     let mut names = vec!["index".to_string()];
     names.extend(live.keys().filter(|k| *k != "index").cloned());
     let n = names.len();
-    let exists = |name: &str| live.contains_key(name) || OUTSIDE.contains(&name);
+    let exists = |name: &str| (live.contains_key(name) || OUTSIDE.contains(&name)).then(|| href(name).to_string());
+    // Where a page's own address is: the page if the site shows it, or else its tree of versions.
+    let home = |page: &str| if live.contains_key(page) { href(page).to_string() } else { format!("{page}@tree") };
 
-    // Render everything once, collecting the link graph and the generative blocks.
+    // Render the site once, collecting the link graph and the generative blocks.
     let (mut edges, mut wanted, mut bodies, mut gens) = (vec![], vec![], vec![], Vec::<String>::new());
+    let mut blocks: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (i, name) in names.iter().enumerate() {
         let (text, kind, _) = &live[name];
         let mut found = Found::default();
         bodies.push(render(text, *kind == "version", &exists, &mut found));
         problems.extend(found.errors.iter().filter(|_| *kind == "main").map(|e| format!("{name}: {e}")));
+        blocks.insert(format!("p:{name}"), found.gens.clone());
         gens.extend(found.gens);
         for link in found.links.iter().filter(|l| !OUTSIDE.contains(&l.as_str())) {
             match names.iter().position(|x| x == link) {
@@ -392,16 +523,8 @@ fn build() -> io::Result<bool> {
             }
         }
     }
-    let mut versions = vec![];
-    for node in &nodes {
-        let mut found = Found::default();
-        versions.push(render(&node.body, true, &exists, &mut found));
-        gens.extend(found.gens);
-    }
     edges.sort();
     edges.dedup();
-    gens.sort();
-    gens.dedup();
     let mut seen = vec![false; n];
     let mut stack = vec![0];
     seen[0] = true;
@@ -412,18 +535,89 @@ fn build() -> io::Result<bool> {
         }
     }
 
-    let heads = names.iter().enumerate().filter_map(|(i, name)| Some((i, live[name].2?))).collect::<Vec<_>>();
-    let proof = lean(&names, &edges, &nodes, &heads, &gens);
+    // Every version on its own, in the site's frame.
+    let mut versions = vec![];
+    for node in &nodes {
+        let mut found = Found::default();
+        versions.push(if node.page == "world" {
+            let made = entries(&node.body).unwrap_or_default();
+            made.iter().map(|(name, id)| format!("<a href=\"{name}@{id}\">{name} {id}</a>\n")).collect()
+        } else {
+            render(&node.body, node.guest, &exists, &mut found)
+        });
+        blocks.insert(format!("v:{}@{}", node.page, node.id), found.gens.clone());
+        gens.extend(found.gens);
+    }
+    gens.sort();
+    gens.dedup();
+
+    // Every world: its pages rendered with links that stay inside it, and its own link graph.
+    let mut worlds = vec![];
+    let mut world_pages = vec![];
+    for (k, node) in nodes.iter().enumerate().filter(|(_, node)| node.page == "world") {
+        let mut made = entries(&node.body).unwrap_or_default().into_iter().map(|(name, id)| (find(&nodes, &name, &id), name)).collect::<Vec<_>>();
+        made.sort_by_key(|(_, name)| (name != "index", name.clone()));
+        let made = made.into_iter().map(|(version, name)| (name, version)).collect::<Vec<_>>();
+        let size = made.len();
+        let within = |name: &str| {
+            let here = made.iter().any(|(page, version)| page == name && version.is_some());
+            if here { Some(format!("{}~{name}", node.id)) } else { OUTSIDE.contains(&name).then(|| name.to_string()) }
+        };
+        let (mut edges, mut pages) = (vec![], vec![]);
+        for (i, (name, version)) in made.iter().enumerate() {
+            let Some(v) = version else { continue };
+            let mut found = Found::default();
+            pages.push((name.clone(), *v, render(&nodes[*v].body, nodes[*v].guest, &within, &mut found)));
+            for link in found.links.iter().filter(|l| !OUTSIDE.contains(&l.as_str())) {
+                edges.push((i, made.iter().position(|(page, version)| page == link && version.is_some()).unwrap_or(size)));
+            }
+        }
+        edges.sort();
+        edges.dedup();
+        let mut seen = vec![false; size];
+        let mut stack = vec![];
+        if made.first().is_some_and(|(name, version)| name == "index" && version.is_some()) {
+            seen[0] = true;
+            stack.push(0);
+        }
+        while let Some(a) = stack.pop() {
+            for &(_, b) in edges.iter().filter(|&&(x, b)| x == a && b < size && !seen[b]).collect::<Vec<_>>() {
+                seen[b] = true;
+                stack.push(b);
+            }
+        }
+        let woven = made.iter().all(|(_, version)| version.is_some());
+        let closed = woven && edges.iter().all(|(_, b)| *b < size);
+        let connected = size > 0 && seen.iter().all(|s| *s);
+        worlds.push(World { node: k, made, edges, closed, connected });
+        world_pages.push(pages);
+    }
+
+    let (proof, local) = lean(&names, &edges, &nodes, main, &worlds, &gens);
     fs::write(out.join("qed.lean"), &proof)?;
     let result = prove(&proof);
     let ok = problems.is_empty() && !matches!(result, Proof::Rejected(_));
-    let verdict = match (&result, problems.len()) {
-        (Proof::Rejected(_), _) => "<a class=\"new\" href=\"qed\">✗ lean rejects this build</a>".to_string(),
-        (_, count @ 1..) => format!("<a class=\"new\" href=\"all\">✗ {count} problems</a>"),
-        (Proof::Proved, _) => "<a href=\"qed\">∎ proved in lean</a>".to_string(),
-        (Proof::Unchecked, _) => "<a href=\"qed\">? not checked: lean is not installed here</a>".to_string(),
-    };
     let proved = ok && matches!(result, Proof::Proved);
+    // The foot of a page: the verdict on the whole build, then the theorems about this one thing.
+    let verdict = |keys: &[String], note: &str| {
+        let mut own = keys.iter().flat_map(|key| local.get(key).cloned().unwrap_or_default()).collect::<Vec<_>>();
+        for src in keys.iter().flat_map(|key| blocks.get(key).cloned().unwrap_or_default()) {
+            own.extend(local.get(&format!("g:{src}")).cloned().unwrap_or_default());
+        }
+        own.dedup();
+        match (&result, problems.len()) {
+            (Proof::Rejected(_), _) => "<a class=\"new\" href=\"qed\">✗ lean rejects this build</a>".to_string(),
+            (_, count @ 1..) => format!("<a class=\"new\" href=\"all\">✗ {count} problems</a>"),
+            (Proof::Unchecked, _) => "<a href=\"qed\">? not checked: lean is not installed here</a>".to_string(),
+            (Proof::Proved, _) if own.is_empty() => "<a href=\"qed\">∎ the site is proved in lean</a>".to_string(),
+            (Proof::Proved, _) => format!(
+                "<details><summary><a href=\"qed\">∎ the site is proved in lean</a>, and {} of its theorems are about this {note}</summary><span class=\"art\">{}</span></details>",
+                own.len(),
+                esc(&own.join("\n"))
+            ),
+        }
+    };
+    let _ = proved;
 
     for (j, (name, body)) in names.iter().zip(&bodies).enumerate() {
         let (text, kind, head) = &live[name];
@@ -440,68 +634,113 @@ fn build() -> io::Result<bool> {
         if versions > 0 {
             foot += &format!("<a href=\"{name}@tree\">versions ({versions})</a> · ");
         }
-        foot += &format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}");
-        if proved {
-            foot += ": its links land, it can be reached from the index";
-            if versions > 0 {
-                foot += &format!(", its {versions} version{} rooted and intact", if versions == 1 { " is" } else { "s are" });
-            }
-        }
+        let mut keys = vec![format!("p:{name}")];
+        keys.extend(head.map(|k| format!("v:{}@{}", nodes[k].page, nodes[k].id)));
+        foot += &format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{}", verdict(&keys, "page"));
         if *kind == "main" && head.is_none_or(|k| nodes[k].body != *text) {
             foot += "<br>draft: this text is not recorded as a version yet";
         }
-        let node = head.map_or(ROOT, |k| &nodes[k].id);
+        let node = format!("{} {main_id}", head.map_or(ROOT, |k| &nodes[k].id));
+        let node = if *kind == "main" { node.as_str() } else { head.map_or(ROOT, |k| &nodes[k].id) };
         fs::write(out.join(format!("{name}.html")), page(Page { path: name, name, kind, node, banner: "", body, foot: &foot }))?;
         if *kind == "main" {
             fs::write(out.join("src").join(format!("{name}.txt")), text)?;
         }
     }
 
-    // Every version has its own page, and every page its loom.
     for (k, (node, body)) in nodes.iter().zip(&versions).enumerate() {
         let link = |m: &Node| format!("<a href=\"{}@{}\">{}</a>", m.page, m.id, m.id);
-        let mut banner = format!("version {} of <a href=\"{}\">{}</a> · {} · {}", node.id, href(&node.page), node.page, date(node.time), node.by);
-        if heads.iter().any(|(_, h)| *h == k) {
+        let mut banner = format!("version {} of <a href=\"{}\">{}</a> · {} · {}", node.id, home(&node.page), node.page, date(node.time), node.by);
+        if node.guest {
+            banner += " · guest";
+        }
+        if main == Some(k) || main_map.get(&node.page) == Some(&node.id) {
             banner += " · main";
         }
-        banner += &match nodes.iter().find(|m| m.id == node.parent && m.page == node.page) {
-            Some(parent) => format!("\nfrom {}", link(parent)),
+        if node.page == "world" {
+            banner += &format!(" · <a href=\"{}\">enter this world</a>", door(node));
+        }
+        banner += &match find(&nodes, &node.page, &node.parent) {
+            Some(parent) => format!("\nfrom {}", link(&nodes[parent])),
             None => "\nfirst version".to_string(),
         };
         let children = nodes.iter().filter(|m| m.parent == node.id && m.page == node.page).map(link).collect::<Vec<_>>();
         if !children.is_empty() {
             banner += &format!(" · forked into {}", children.join(" "));
         }
-        let foot = format!("<a href=\"#\" id=\"edit\">fork</a> · <a href=\"{}@tree\">versions</a> · <a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}", node.page);
+        let mut keys = vec![format!("v:{}@{}", node.page, node.id)];
+        if node.page == "world" {
+            keys.push(format!("w:{}", node.id));
+        }
+        let foot = format!("<a href=\"#\" id=\"edit\">fork</a> · <a href=\"{}@tree\">versions</a> · <a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{}", node.page, verdict(&keys, "version"));
         let path = format!("{}@{}", node.page, node.id);
         fs::write(out.join(format!("{path}.html")), page(Page { path: &path, name: &node.page, kind: "version", node: &node.id, banner: &banner, body, foot: &foot }))?;
     }
-    for name in names.iter().filter(|name| nodes.iter().any(|node| node.page == **name)) {
-        let own = nodes.iter().filter(|node| node.page == *name).collect::<Vec<_>>();
-        let head = live[name].2.map(|k| nodes[k].id.as_str());
-        let mut body = format!("<strong># {name} : versions</strong>\n\nevery version of <a href=\"{0}\">{name}</a>. open one to read it or fork it.\n\n<span class=\"art\"><a href=\"{0}\">{name}</a>\n", href(name));
-        weave(&own, None, "", head, &mut body);
-        body += "</span>";
-        let path = format!("{name}@tree");
-        fs::write(out.join(format!("{path}.html")), page(Page { path: &path, name, kind: "", node: "", banner: "", body: &body, foot: &format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}") }))?;
+
+    // A world is a whole site: its pages in its own frame, at WORLD~PAGE. A frame is html that runs,
+    // so a world gets its own only if the owner made that version; otherwise it wears the site's.
+    for (world, pages) in worlds.iter().zip(&world_pages) {
+        let node = &nodes[world.node];
+        let own = world.made.iter().find(|(name, _)| name == "template").and_then(|(_, version)| *version).filter(|v| !nodes[*v].guest);
+        let world_frame = own.map_or(frame.as_str(), |v| nodes[v].body.as_str());
+        let mut said = vec![];
+        let dangling = world.edges.iter().filter(|(_, b)| *b >= world.made.len()).count();
+        if dangling > 0 {
+            said.push(format!("{dangling} of its links lead nowhere"));
+        }
+        if !world.connected {
+            said.push("not every page can be reached from its index".to_string());
+        }
+        let said = if said.is_empty() { String::new() } else { format!("<br>not claimed of this world: {}", said.join(", ")) };
+        for (name, v, body) in pages {
+            let mut banner = format!("world <a href=\"world@{0}\">{0}</a> · {1} · {2}", node.id, date(node.time), node.by);
+            banner += if node.guest { " · guest" } else { "" };
+            banner += if main == Some(world.node) { " · main" } else { "" };
+            banner += &format!("\n<a href=\"./\">back to the site</a> · <a href=\"world@tree\">other worlds</a> · this page is <a href=\"{name}@{0}\">{name}@{0}</a>", nodes[*v].id);
+            let keys = [format!("w:{}", node.id), format!("v:{}@{}", name, nodes[*v].id)];
+            let foot = format!("<a href=\"#\" id=\"edit\">fork</a> · <a href=\"{name}@tree\">versions</a> · <a href=\"loom\">loom</a><br>{}{said}", verdict(&keys, "world and page"));
+            let path = format!("{}~{name}", node.id);
+            let both = format!("{} {}", nodes[*v].id, node.id);
+            let html = page_in(world_frame, Page { path: &path, name, kind: "world", node: &both, banner: &banner, body, foot: &foot });
+            fs::write(out.join(format!("{path}.html")), html)?;
+        }
     }
 
-    let grown = names.iter().filter(|name| nodes.iter().any(|node| node.page == **name)).collect::<Vec<_>>();
-    let mut loom = "<strong># loom</strong>\n\nevery version of every page, as a tree and then in the order they were made.\n\n<span class=\"art\"><strong>$ tree loom</strong>\nloom\n".to_string();
+    let plain_foot = format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{}", verdict(&[], ""));
+    let grown = {
+        let mut pages = nodes.iter().map(|node| node.page.clone()).collect::<Vec<_>>();
+        pages.dedup();
+        pages.sort_by_key(|page| (page != "world", page != "index", page.clone()));
+        pages
+    };
+    let head_of = |page: &str| if page == "world" { main.map(|k| nodes[k].id.as_str()) } else { main_map.get(page).map(String::as_str) };
+    for name in &grown {
+        let own = nodes.iter().filter(|node| node.page == *name).collect::<Vec<_>>();
+        let mut body = format!("<strong># {name} : versions</strong>\n\nevery version of <a href=\"{0}\">{name}</a>. open one to read it or fork it.\n\n<span class=\"art\"><a href=\"{0}\">{name}</a>\n", home(name));
+        weave(&own, None, "", head_of(name), &mut body);
+        body += "</span>";
+        let path = format!("{name}@tree");
+        fs::write(out.join(format!("{path}.html")), page(Page { path: &path, name, kind: "", node: "", banner: "", body: &body, foot: &plain_foot }))?;
+    }
+
+    // The whole loom: worlds first, then every page's tree, then every version in the order it was made.
+    let mut loom = "<strong># loom</strong>\n\neverything here is a version of something, and nothing is overwritten.\na world is one choice of versions that makes a whole site: enter any of them.\n\n<span class=\"art\"><strong>$ tree loom</strong>\nloom\n".to_string();
     for (i, name) in grown.iter().enumerate() {
         let last = i + 1 == grown.len();
-        loom += &format!("{}<a href=\"{}\">{name}</a>\n", if last { "└── " } else { "├── " }, href(name));
-        let own = nodes.iter().filter(|node| node.page == **name).collect::<Vec<_>>();
-        weave(&own, None, if last { "    " } else { "│   " }, live[*name].2.map(|k| nodes[k].id.as_str()), &mut loom);
+        loom += &format!("{}<a href=\"{}\">{name}</a>\n", if last { "└── " } else { "├── " }, home(name));
+        let own = nodes.iter().filter(|node| node.page == *name).collect::<Vec<_>>();
+        weave(&own, None, if last { "    " } else { "│   " }, head_of(name), &mut loom);
     }
-    loom += &format!("\n{} pages, {} versions\n\n<strong>$ loom log</strong>\n", grown.len(), nodes.len());
+    let some = |count: usize, what: &str| format!("{count} {what}{}", if count == 1 { "" } else { "s" });
+    let (page_count, version_count) = (grown.len() - worlds.len().min(1), nodes.len() - worlds.len());
+    loom += &format!("\n{}, {}, {}\n\n<strong>$ loom log</strong>\n", some(page_count, "page"), some(version_count, "version"), some(worlds.len(), "world"));
     let mut order = (0..nodes.len()).collect::<Vec<_>>();
     order.sort_by_key(|k| std::cmp::Reverse((nodes[*k].time, *k)));
     let width = nodes.iter().map(|node| node.page.len()).max().unwrap_or(0);
     for k in order {
         let node = &nodes[k];
-        let main = if heads.iter().any(|(_, h)| *h == k) { "  <- main" } else { "" };
-        loom += &format!("{}  <a href=\"{1}@{2}\">{1}@{2}</a>{3:4$}  {5}{main}\n", date(node.time), node.page, node.id, "", width - node.page.len(), node.by);
+        let is_main = main == Some(k) || main_map.get(&node.page) == Some(&node.id);
+        loom += &format!("{}  <a href=\"{1}@{2}\">{1}@{2}</a>{3:4$}  {5}{6}\n", date(node.time), node.page, node.id, "", width - node.page.len(), node.by, if is_main { "  <- main" } else { "" });
     }
     loom += "</span>";
 
@@ -518,8 +757,7 @@ fn build() -> io::Result<bool> {
     for line in all.lines().filter(|l| l.contains("<-")).chain(problems.iter().map(String::as_str)) {
         eprintln!("unproved: {line}");
     }
-    let foot = format!("<a href=\"all\">all</a> · <a href=\"loom\">loom</a><br>{verdict}");
-    let plain = |path: &str, body: &str| page(Page { path, name: path, kind: "", node: "", banner: "", body, foot: &foot });
+    let plain = |path: &str, body: &str| page(Page { path, name: path, kind: "", node: "", banner: "", body, foot: &plain_foot });
     fs::write(out.join("all.html"), plain("all", &render(&all, false, &exists, &mut Found::default())))?;
     fs::write(out.join("loom.html"), plain("loom", &loom))?;
 
@@ -532,21 +770,31 @@ fn build() -> io::Result<bool> {
         "<strong># qed</strong>
 
 this site, stated as theorems about itself. the file below is written from the
-site's own pages on every build, and a build that lean rejects is not deployed.
+site's own files on every build, and a build that lean rejects is not deployed.
 
 {state}
+
+the general theorems:
 
 closed      every link lands on a page that exists
 connected   every page can be reached from the index
 rooted      every version descends from a first version, through versions that exist
 housed      a version's parent is a version of the same page
-shown       the version a page shows is one of its own
 intact      every version is named by the hash of its contents
-genN_runs   each generative block is a total function, and the site's renderer
-            computes what lean computes at {} sample points
+crowned     the world the site shows is a version of world
 
-all but one are checked by lean's kernel. intact is checked by compiled
-evaluation (native_decide), which also trusts lean's compiler.
+then the same facts one thing at a time. the foot of each page, version and
+world shows the ones that are about it:
+
+pN_lands, pN_reached            a page's links land, and it can be reached
+vN_rooted, vN_housed, vN_intact a version has a history, a home and its own name
+woven_ID                        a world is made only of versions that exist
+closed_ID, connected_ID         stated for a world only when true of it
+genN_runs                       a generative block is a total function, and the site's
+                                renderer computes what lean computes at {} sample points
+
+the hash theorems are checked by compiled evaluation (native_decide), which
+also trusts lean's compiler. everything else is checked by lean's kernel.
 
 <a href=\"qed.lean\">qed.lean</a>
 
@@ -555,16 +803,17 @@ evaluation (native_decide), which also trusts lean's compiler.
         esc(&proof)
     );
     fs::write(out.join("qed.html"), plain("qed", &qed))?;
-    fs::write(out.join("404.html"), page(Page { path: "", name: "", kind: "new", node: ROOT, banner: "", body: "this page does not exist yet.\n", foot: &foot }))?;
+    let nowhere = format!("{ROOT} {main_id}");
+    fs::write(out.join("404.html"), page(Page { path: "", name: "", kind: "new", node: &nowhere, banner: "", body: "this page does not exist yet.\n", foot: &plain_foot }))?;
     fs::write(out.join("wiki.js"), SCRIPT)?;
     fs::write(out.join("names.txt"), names.iter().map(String::as_str).chain(OUTSIDE).collect::<Vec<_>>().join("\n"))?;
     if fs::copy(WASM, out.join("wiki.wasm")).is_err() {
         eprintln!("no wasm at {WASM}: the editor and generative blocks will not run");
     }
     let mut llms = fs::read_to_string("llms.txt").unwrap_or_default();
-    llms += "\n## Pages\n\nEach with the version it currently shows.\n\n";
-    for (i, k) in &heads {
-        llms += &format!("- [{}]({SITE}/tree/{}/{}.txt)\n", names[*i], names[*i], nodes[*k].id);
+    llms += &format!("\n## The site as it is now\n\nThe main world is [{main_id}]({SITE}/tree/world/{main_id}.txt). It is made of:\n\n");
+    for (name, id) in &main_map {
+        llms += &format!("- [{name} {id}]({SITE}/tree/{name}/{id}.txt)\n");
     }
     fs::write(out.join("llms.txt"), llms)?;
     Ok(ok)
@@ -604,25 +853,78 @@ fn request(stream: &mut TcpStream) -> io::Result<(String, String, String, Vec<u8
     Ok((method.to_string(), String::from_utf8_lossy(&path).to_string(), header("host"), data[split..].to_vec()))
 }
 
-/// The editor's three writes. Each answers with the page to go to next.
-///   save/NAME          the text becomes the page, recorded as a new version on main
-///   fork/NAME/PARENT   the text becomes a new version beside main
-///   main/NAME/ID       an existing version becomes the page
+/// The editor's writes. Each answers with the page to go to next.
+///   save/NAME          the text becomes the page: a new version, and a new world on main
+///   fork/WORLD/NAME    a new world beside WORLD, the same but for this page
+///   leaf/NAME/PARENT   a new version of a page, in no world yet
+///   pick/NAME/ID       a new world on main in which the page is an older version
+///   main/WORLD         an existing world becomes the site
 fn write(path: &str, body: &[u8]) -> io::Result<Option<String>> {
     let parts = path.split('/').collect::<Vec<_>>();
     let text = String::from_utf8_lossy(body);
+    let nodes = load(&mut vec![]);
+    let (main, main_map) = main_world(&nodes);
+    let refuse = |why: String| Err(io::Error::other(why));
+    // A world written by hand has to name versions that exist.
+    let sound = |text: &str| match entries(text) {
+        Ok(made) => made.iter().find(|(name, id)| find(&nodes, name, id).is_none()).map_or(Ok(()), |(name, id)| Err(format!("there is no version {name}@{id}"))),
+        Err(why) => Err(why),
+    };
+    let drafts = working()?.iter().any(|(name, text)| main_map.get(name).and_then(|id| find(&nodes, name, id)).is_none_or(|k| nodes[k].body != *text));
     Ok(match parts[..] {
-        ["save", name] if usable(name) => {
+        ["save", name] if usable(name) && name != "world" => {
             fs::write(Path::new("pages").join(format!("{name}.txt")), text.as_bytes())?;
             record()?;
             Some(href(name).to_string())
         }
-        ["fork", name, parent] if usable(name) && is_id(parent) => Some(format!("{name}@{}", write_node(name, parent, OWNER, &text)?)),
-        ["main", name, id] if usable(name) && is_id(id) => {
-            let node = read_node(name, &Path::new("tree").join(name).join(format!("{id}.txt"))).map_err(io::Error::other)?;
-            fs::write(Path::new("pages").join(format!("{name}.txt")), &node.body)?;
-            fs::write(Path::new("tree").join(name).join("main"), id)?;
+        ["fork", world, "world"] if find(&nodes, "world", world).is_some() => {
+            if let Err(why) = sound(&text) {
+                return refuse(why);
+            }
+            let id = write_node("world", world, OWNER, &text)?;
+            Some(format!("world@{id}"))
+        }
+        ["fork", world, name] if usable(name) && find(&nodes, "world", world).is_some() => {
+            let mut map: BTreeMap<String, String> = entries(&nodes[find(&nodes, "world", world).unwrap_or(0)].body).unwrap_or_default().into_iter().collect();
+            let version = write_node(name, map.get(name).map_or(ROOT, String::as_str), OWNER, &text)?;
+            map.insert(name.to_string(), version);
+            Some(format!("{}~{name}", write_node("world", world, OWNER, &world_text(&map))?))
+        }
+        ["leaf", name, parent] if usable(name) && is_id(parent) => {
+            if name == "world" {
+                if let Err(why) = sound(&text) {
+                    return refuse(why);
+                }
+            }
+            Some(format!("{name}@{}", write_node(name, parent, OWNER, &text)?))
+        }
+        ["pick", name, id] if name != "world" && find(&nodes, name, id).is_some() => {
+            if drafts {
+                return refuse("save or discard your drafts in pages/ first".into());
+            }
+            let mut map = main_map.clone();
+            map.insert(name.to_string(), id.to_string());
+            fs::write(Path::new("pages").join(format!("{name}.txt")), &nodes[find(&nodes, name, id).unwrap_or(0)].body)?;
+            crown(main.map_or(ROOT, |k| &nodes[k].id), &map)?;
             Some(href(name).to_string())
+        }
+        ["main", world] if find(&nodes, "world", world).is_some() => {
+            let made = entries(&nodes[find(&nodes, "world", world).unwrap_or(0)].body).unwrap_or_default();
+            if drafts {
+                return refuse("save or discard your drafts in pages/ first".into());
+            }
+            if let Some((name, id)) = made.iter().find(|(name, id)| find(&nodes, name, id).is_none()) {
+                return refuse(format!("that world needs {name}@{id}, which does not exist"));
+            }
+            // pages/ becomes that world, exactly: its pages written out, and the rest removed.
+            for name in working()?.keys().filter(|name| !made.iter().any(|(n, _)| n == *name)) {
+                fs::remove_file(Path::new("pages").join(format!("{name}.txt")))?;
+            }
+            for (name, id) in &made {
+                fs::write(Path::new("pages").join(format!("{name}.txt")), &nodes[find(&nodes, name, id).unwrap_or(0)].body)?;
+            }
+            fs::write("tree/world/main", world)?;
+            Some("./".to_string())
         }
         _ => None,
     })
@@ -637,7 +939,7 @@ fn handle(mut stream: TcpStream) -> io::Result<()> {
         let here = host.starts_with("127.0.0.1:") || host.starts_with("localhost:");
         let (status, next) = match here.then(|| write(&path, &body)) {
             Some(Ok(Some(next))) => ("200 OK", next),
-            Some(Err(e)) => ("500 Internal Server Error", e.to_string()),
+            Some(Err(e)) => ("409 Conflict", e.to_string()),
             _ => ("403 Forbidden", String::new()),
         };
         return write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{next}", next.len());
@@ -688,7 +990,8 @@ fn main() -> io::Result<()> {
             }
             let mut text = String::new();
             io::stdin().read_to_string(&mut text)?;
-            println!("tree/{name}/{}.txt", write_node(name, parent, by, &text)?);
+            let id = write_node(name, parent, by, &text)?;
+            println!("{}/{name}/{id}.txt", if by == OWNER { "tree" } else { "guests" });
             return Ok(());
         }
         ["check", ref files @ ..] => {
@@ -698,8 +1001,8 @@ fn main() -> io::Result<()> {
                 let path = Path::new(file);
                 let page = path.parent().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy().to_string();
                 let mut found = Found::default();
-                let node = if usable(&page) { read_node(&page, path) } else { Err("not a usable page name".into()) };
-                match node.map(|node| render(&node.body, true, &|_| true, &mut found)) {
+                let node = if usable(&page) { read_node(&page, path, true) } else { Err("not a usable page name".into()) };
+                match node.map(|node| render(&node.body, true, &|_| Some(String::new()), &mut found)) {
                     Err(why) => found.errors.push(why),
                     Ok(_) => {}
                 }

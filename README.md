@@ -13,44 +13,52 @@ Needs Rust with the wasm target (`rustup target add wasm32-unknown-unknown`) and
 ## Where things are
 
 - `pages/*.txt` are your pages as they stand. Edit them however you like. Syntax is on the `how` page.
-- `tree/PAGE/ID.txt` is every version of every page, yours and anyone else's. These files are
-  never edited. `tree/PAGE/main` names the version the page shows.
+  `pages/template.txt` is the frame around every page, and is a page like any other.
+- `tree/PAGE/ID.txt` is every version you have made. `guests/PAGE/ID.txt` is every version that came
+  in through the door. These files are never edited.
+- `tree/world/` holds the worlds, and `tree/world/main` names the one the site shows.
 - `media/` holds pictures and video.
-- `pages/template.txt` is the frame around every page: colours, fonts, header, footer. It is a page like any other, so the layout has versions too.
 - `src/lib.rs` is the renderer, the generated-block language and the version hash. It is compiled
   twice: into the generator, and to wasm for the browser.
 - `src/main.rs` is the generator, the proof writer and the preview server.
 - `src/wiki.js` runs animations, generated blocks and the editor in the browser.
 
-## Versions
+## Versions and worlds
 
 A version is a text file whose first line says which version it came from, when, and by whom.
 Its name is the hash of its contents, so it cannot change without becoming a different version.
-The versions of a page form a tree, shown at `PAGE@tree`; each one has its own address, `PAGE@ID`.
+Each version has its own address, `PAGE@ID`, and a page's versions form a tree at `PAGE@tree`.
 
-- Saving a page adds a version on main. `cargo run` does this for any page you edited by hand,
-  and the deploy does it for anything pushed without that.
-- Forking adds a version beside main. The page does not change.
-- Making a version main, from the editor in the local preview, rolls the page back or over to it.
+A world is a version of the page `world`: a list of which version of which page makes up a whole
+site. Every world is served as a site of its own at `WORLD~PAGE`, and `loom` shows all of them.
+
+- Saving a page adds a version of it and a new world on main. `cargo run` does this for any page
+  you edited by hand, and the deploy does it for anything pushed without that.
+- Forking a page from inside a world makes a new world beside it, the same but for that page.
+  A world can end up sharing nothing with main, including its frame.
+- Making a world main, from the editor in the local preview, rewrites `pages/` to match it.
+  Making one older version of a page main adds a new world on main with that version in it.
 
 On the live site there is nowhere to write, so the editor hands the new file to GitHub instead.
 
 ## The proof
 
-Every build writes `out/qed.lean` and runs Lean on it; the `qed` page shows the result, and the
-foot of every page says whether it holds. The theorems: every link lands, every page is reachable
-from the index, every version descends from a first version of the same page, the version a page
-shows is its own, every version is named by its hash, and every generated block is a total
-function that the renderer computes the way Lean does at five sample points.
+Every build writes `out/qed.lean` and runs Lean on it. The `qed` page shows the result, and the
+foot of every page, version and world shows the theorems that are about that one thing. The
+general theorems: every link lands, every page is reachable from the index, every version
+descends from a first version of the same page and is named by its hash, every world is made
+only of versions that exist, and every generated block is a total function that the renderer
+computes the way Lean does at five sample points.
 
 The hash is 64-bit FNV-1a. It catches accidents and edits, not a determined forger; git's own
 history is the stronger record.
 
 ## The door
 
-`.github/workflows/admit.yml` merges and deploys any pull request that only adds version files,
-once they pass `check` and the site still proves with them. Anyone with a GitHub account can
-start a page or fork one this way, and `llms.txt` tells agents how. They cannot change what one
-of your pages shows, cannot use raw html, and are capped at 16 KiB a file. A guest page, one that
-exists only in `tree/`, shows its newest version, so anyone can update any guest page. To close the door,
-restrict that workflow to chosen accounts or delete it.
+`.github/workflows/admit.yml` merges and deploys any pull request that only adds files under
+`guests/`, once they pass `check` and the site still proves with them. Anyone with a GitHub
+account can start a page, fork one or weave a world this way, and `llms.txt` tells agents how.
+They cannot change your pages or which world the site shows, cannot use raw html or their own
+frame, and are capped at 16 KiB a file. A page that only guests have written joins the site
+and shows its newest version. To close the door, restrict that workflow to chosen accounts or
+delete it.

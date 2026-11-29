@@ -17,9 +17,14 @@ see it rendered below. a red link opens the editor on the missing page.
 
 nothing is ever overwritten. every save is a new version, and every
 version keeps its own address. the versions link at the foot of a page
-shows all of them as a tree, and the loom link shows every page's tree
-at once. open any version to read it, fork it into a new branch, or
-make it the main one again.
+shows all of them as a tree. open any version to read it or fork it.
+
+a world is one choice of versions that makes a whole site, and it is a
+version too. every save makes a new world. forking a page from inside a
+world makes a new world beside it, the same but for that page, and a
+world can be made of pages that share nothing with this one. the [[loom]]
+shows every world and every version; enter any world from there, or
+make it the main one.
 
 the frame around every page is a page too: [[template]]. edit it and
 the whole site changes, and the old frame stays in its versions.
