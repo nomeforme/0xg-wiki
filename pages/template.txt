@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="%mode%">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>%title%</title>
@@ -32,7 +32,9 @@ input { background: var(--bg); color: var(--fg); font: inherit; border: 0; borde
 </style>
 <header><a href="./">0xg.wiki</a>:~/%path%$ <span id="theme"></span></header>
 <script>
-// Mixed, dark or light. Mixed is half of each, like the picture. Your last choice on this site, or else mixed.
+// Mixed, dark or light: mixed is half of each, like the picture. The mode is not kept in your browser.
+// It is a page of this world, called mode, so it has versions like everything else. Choosing one here
+// tries it on for this page; where the site can be written to, it is saved as a new version.
 const modes = ['mixed', 'dark', 'light']
 const wear = name => {
   document.documentElement.dataset.theme = name
@@ -40,13 +42,18 @@ const wear = name => {
     const choice = document.createElement(mode === name ? 'strong' : 'a')
     choice.textContent = mode
     choice.href = '#'
-    choice.onclick = e => { e.preventDefault(); wear(localStorage.theme = mode) }
+    choice.onclick = e => { e.preventDefault(); wear(mode); keep(mode) }
     return [' ', choice]
   }))
 }
-// For a link in a page: move on to the next mode.
-const cycle = () => wear(localStorage.theme = modes[(modes.indexOf(document.documentElement.dataset.theme) + 1) % 3])
-wear(modes.includes(localStorage.theme) ? localStorage.theme : 'mixed')
+const keep = async mode => {
+  if (!['127.0.0.1', 'localhost'].includes(location.hostname)) return
+  const main = document.querySelector('main'), world = main.dataset.node.split(' ')[1]
+  // In another world, the choice makes a new world beside it. In the main one, it moves main forward.
+  const made = await fetch(main.dataset.kind === 'world' ? `fork/${world}/mode` : 'save/mode', { method: 'PUT', body: mode + '\n' })
+  if (made.ok && main.dataset.kind === 'world') location.href = `${(await made.text()).split('~')[0]}~${main.dataset.name}`
+}
+wear(document.documentElement.dataset.theme)
 </script>
 %banner%<main data-name="%name%" data-kind="%kind%" data-node="%node%" data-repo="%repo%">%body%</main>
 <footer>%foot%</footer>

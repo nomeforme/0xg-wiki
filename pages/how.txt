@@ -28,6 +28,8 @@ make it the main one.
 
 the frame around every page is a page too: [[template]]. edit it and
 the whole site changes, and the old frame stays in its versions.
+so are the colours: [[mode]] holds one word, mixed, dark or light, and
+each world has its own.
 
 blocks open with three braces and a word at the start of a line, and
 close with three braces on their own line:

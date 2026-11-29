@@ -479,8 +479,12 @@ fn build() -> io::Result<bool> {
     }
     // The scripts are asked for by a stamp of their contents, so a browser never pairs a new page with an old script.
     let stamp = fnv(&[SCRIPT.as_bytes(), &fs::read(WASM).unwrap_or_default()].concat());
-    let stamped = |frame: &str| frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\""));
-    let frame = stamped(&fs::read_to_string("pages/template.txt")?);
+    // A frame is finished with the world's mode: the one word on its page called mode.
+    let finished = |frame: &str, mode: &str| {
+        let word = mode.split_whitespace().next().filter(|w| w.bytes().all(|b| b.is_ascii_lowercase())).unwrap_or("dark");
+        frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\"")).replace("%mode%", word)
+    };
+    let frame = finished(&fs::read_to_string("pages/template.txt")?, &fs::read_to_string("pages/mode.txt").unwrap_or_default());
     *FRAME.lock().unwrap() = frame.clone();
     let mut problems = vec![];
     let nodes = load(&mut problems);
@@ -707,7 +711,8 @@ fn build() -> io::Result<bool> {
             continue;
         }
         let own = world.made.iter().find(|(name, _)| name == "template").and_then(|(_, version)| *version).filter(|v| !nodes[*v].guest);
-        let world_frame = stamped(own.map_or(PLAIN, |v| nodes[v].body.as_str()));
+        let mode = world.made.iter().find(|(name, _)| name == "mode").and_then(|(_, version)| *version).map_or("", |v| nodes[v].body.as_str());
+        let world_frame = finished(own.map_or(PLAIN, |v| nodes[v].body.as_str()), mode);
         let world_frame = world_frame.as_str();
         let mut said = vec![];
         let dangling = world.edges.iter().filter(|(_, b)| *b >= world.made.len()).count();
