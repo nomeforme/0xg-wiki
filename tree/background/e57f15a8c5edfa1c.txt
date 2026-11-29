@@ -1,0 +1,19 @@
+9ff204c573236366 1795994379 0xg
+# background
+
+whatever {{{bg block is on this page is drawn behind every page of this
+world.
+
+one sun, and its light in every water: the water at the foot of the
+fires, and the water in the pot. the picture stands in the middle. the
+water carries on to both edges of the page. now and then a fire sends
+one ring across it, broken in places and flattened as a pond is when
+seen from its bank, at no steady beat. the sun's
+corona barely stirs. the water in the pot glints. the water's edge is
+the one line where nothing is drawn.
+
+{{{bg 200 _.·:░▒▓ 0xg-scene.png
+(p>>1)+(p>>2)+((v<197)+(v>204))*(((x^y)+t)&15)+(v<70)*(((((u>128)*(u-128)+(u<128)*(128-u))/((v>>2)+1)+4+(t>>5))&7)=0)*20+(v>118)*(v<142)*(q>90)*(((x*5+y*3+t)&7)=0)*40+(v>204)*(((((x>>2)*7)^(y*5))&7)<5)*(((((t-((((u>93)*(u-93)+(u<93)*(93-u))>(v-200+((v-200)>>2)))*(((u>93)*(u-93)+(u<93)*(93-u))+((v-200+((v-200)>>2))>>1))+((((u>93)*(u-93)+(u<93)*(93-u))>(v-200+((v-200)>>2)))=0)*((v-200+((v-200)>>2))+(((u>93)*(u-93)+(u<93)*(93-u))>>1))))&31)<3)*(((((t-((((u>93)*(u-93)+(u<93)*(93-u))>(v-200+((v-200)>>2)))*(((u>93)*(u-93)+(u<93)*(93-u))+((v-200+((v-200)>>2))>>1))+((((u>93)*(u-93)+(u<93)*(93-u))>(v-200+((v-200)>>2)))=0)*((v-200+((v-200)>>2))+(((u>93)*(u-93)+(u<93)*(93-u))>>1))))>>5)*5+1)&7)<3))+((((t-((((u>163)*(u-163)+(u<163)*(163-u))>(v-200+((v-200)>>2)))*(((u>163)*(u-163)+(u<163)*(163-u))+((v-200+((v-200)>>2))>>1))+((((u>163)*(u-163)+(u<163)*(163-u))>(v-200+((v-200)>>2)))=0)*((v-200+((v-200)>>2))+(((u>163)*(u-163)+(u<163)*(163-u))>>1))))&31)<3)*(((((t-((((u>163)*(u-163)+(u<163)*(163-u))>(v-200+((v-200)>>2)))*(((u>163)*(u-163)+(u<163)*(163-u))+((v-200+((v-200)>>2))>>1))+((((u>163)*(u-163)+(u<163)*(163-u))>(v-200+((v-200)>>2)))=0)*((v-200+((v-200)>>2))+(((u>163)*(u-163)+(u<163)*(163-u))>>1))))>>5)*3+6)&7)<2)))*44
+}}}
+
+[[index]]

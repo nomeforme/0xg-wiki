@@ -103,8 +103,8 @@ impl Parser<'_> {
 }
 
 pub fn parse(src: &str) -> Result<Expr, String> {
-    if src.len() > 1024 {
-        return Err("longer than 1024 characters".into());
+    if src.len() > 2048 {
+        return Err("longer than 2048 characters".into());
     }
     let mut parser = Parser { src: src.as_bytes(), at: 0, depth: 0 };
     let expr = parser.level(0)?;
