@@ -45,9 +45,11 @@ a generated block is one line of 8-bit arithmetic over x and y (the
 cell) and t (the frame). numbers run from 0 to 255 and wrap around.
 u and v are the cell's place across and down the block, from 0 to 255
 whatever its size. name a picture from media/ after the characters and
-p is how far the picture stands out from the page at each cell, so the
-block draws the picture's marks. a background keeps the picture's shape,
-in the middle, and the ground beyond it is left for the arithmetic.
+three more letters tell of it: p is how far the picture stands out from
+the page at each cell, q is how near the cell is to the picture's marks,
+and r is q upside down, the picture's glow as a reflection. a background keeps
+the picture's shape, in the middle, and the ground beyond it is left
+for the arithmetic.
 the operators are  * / %  + -  << >>  < > =  &  ^  |  and brackets.
 the result picks a character, dark to bright. a last word on the first
 line replaces the characters used, with _ for a blank.

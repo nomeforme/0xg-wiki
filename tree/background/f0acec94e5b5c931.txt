@@ -1,0 +1,18 @@
+d516151c675672ec 1795993672 0xg
+# background
+
+whatever {{{bg block is on this page is drawn behind every page of this
+world.
+
+one sun, and its light in every water: the water at the foot of the
+fires, and the water in the pot. the picture stands in the middle and
+the rest is arithmetic on it. a field moves outward from each shape, in
+that shape's own outline. the sun comes back upside down in the water
+below, broken by the ripples. the water in the pot glints. the water's
+edge is the one line where nothing is drawn.
+
+{{{bg 140 _.·:░▒▓ 0xg-scene.png
+(p>>1)+(p>>2)+((v<197)+(v>204))*(q>8)*(((q+(t>>1))&15)<3)*56+(v>206)*(y&1)*(((x+(t>>1))&7)<5)*((r>>2)+(r>>3))+(v>118)*(v<142)*(q>90)*(((x*5+y*3+t)&7)=0)*56
+}}}
+
+[[index]]

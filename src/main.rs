@@ -31,8 +31,8 @@ const GENERATED: [&str; 5] = ["agents", "all", "qed", "loom", "404"];
 const OUTSIDE: [&str; 3] = ["all", "qed", "loom"];
 /// The parent of a first version.
 const ROOT: &str = "0000000000000000";
-/// Where the generative blocks are compared against Lean: (x, y, t, p, u, v).
-const SAMPLES: [[u8; 6]; 6] = [[0, 0, 0, 0, 0, 0], [1, 2, 3, 4, 5, 6], [17, 5, 9, 130, 40, 30], [200, 100, 50, 77, 180, 60], [90, 61, 7, 12, 128, 200], [255, 255, 255, 255, 255, 255]];
+/// Where the generative blocks are compared against Lean: (x, y, t, p, q, r, u, v).
+const SAMPLES: [[u8; 8]; 6] = [[0; 8], [1, 2, 3, 4, 5, 6, 7, 8], [17, 5, 9, 130, 44, 0, 40, 30], [200, 100, 50, 77, 12, 190, 180, 210], [90, 61, 7, 120, 250, 3, 128, 130], [255; 8]];
 static BUILD: Mutex<()> = Mutex::new(());
 /// The frame around every page. It is itself a page, pages/template.txt, so the layout has versions too.
 static FRAME: Mutex<String> = Mutex::new(String::new());
@@ -360,12 +360,12 @@ theorem intact : texts.map fnv = ids := by native_decide
     }
 
     if !gens.is_empty() {
-        out += "\n/-! ## Generative blocks: each is a function of the cell (x, y), the frame t, the picture p and the place (u, v) -/\n";
+        out += "\n/-! ## Generative blocks: each is a function of the cell (x, y), the frame t, the picture (p, q, r) and the place (u, v) -/\n";
     }
     for (i, src) in gens.iter().enumerate() {
         let Ok(expr) = parse(src) else { continue };
-        let calls = SAMPLES.map(|[x, y, t, p, u, v]| format!("gen{i} {x} {y} {t} {p} {u} {v}"));
-        out += &format!("\ndef gen{i} (x y t p u v : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
+        let calls = SAMPLES.map(|vars| format!("gen{i} {}", vars.map(|v| v.to_string()).join(" ")));
+        out += &format!("\ndef gen{i} (x y t p q r u v : Nat) : Nat := {}\n\n/-- The site's renderer and Lean agree on what this block computes. -/\n", expr.lean());
         state(&mut out, format!("g:{src}"), format!("gen{i}_runs"), format!("[{}] = [{}]", list(calls), list(SAMPLES.map(|vars| expr.eval(vars)))), "decide");
     }
     (out, local)

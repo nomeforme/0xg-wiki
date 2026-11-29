@@ -21,9 +21,10 @@ pub fn fnv(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-// Generative blocks: one expression in 8-bit arithmetic over x, y (the cell), t (the frame), p (how far
-// the block's picture stands out from the page at that cell, or 0 without one), and u, v (the cell's
-// place across and down the block, from 0 to 255 whatever the block's size).
+// Generative blocks: one expression in 8-bit arithmetic over x, y (the cell), t (the frame), and u, v
+// (the cell's place across and down the block, from 0 to 255 whatever the block's size). A block with a
+// picture also has p (how far the picture stands out from the page at that cell), q (how near the cell
+// is to the picture's marks) and r (q upside down: the picture's glow as a reflection). Without one they are 0.
 // Every value is 0..=255 and every operation wraps, so an expression always terminates and
 // always has a value. `lean` writes the same expression as a Lean definition.
 
@@ -36,6 +37,8 @@ pub enum Expr {
 /// Loosest binding first.
 const OPS: [&[&str]; 7] = [&["|"], &["^"], &["&"], &["<", ">", "="], &["<<", ">>"], &["+", "-"], &["*", "/", "%"]];
 pub const RAMP: &str = " ░▒▓█";
+/// The variables, in the order `eval` takes them.
+pub const VARS: &[u8; 8] = b"xytpqruv";
 
 struct Parser<'a> {
     src: &'a [u8],
@@ -81,9 +84,9 @@ impl Parser<'_> {
                 self.depth -= 1;
                 Ok(inner)
             }
-            Some(c @ (b'x' | b'y' | b't' | b'p' | b'u' | b'v')) => {
+            Some(c) if VARS.contains(&c) => {
                 self.at += 1;
-                Ok(Expr::Var(b"xytpuv".iter().position(|v| *v == c).unwrap_or(0)))
+                Ok(Expr::Var(VARS.iter().position(|v| *v == c).unwrap_or(0)))
             }
             Some(c) if c.is_ascii_digit() => {
                 let start = self.at;
@@ -110,7 +113,7 @@ pub fn parse(src: &str) -> Result<Expr, String> {
 }
 
 impl Expr {
-    pub fn eval(&self, vars: [u8; 6]) -> u8 {
+    pub fn eval(&self, vars: [u8; 8]) -> u8 {
         match self {
             Expr::Num(n) => *n,
             Expr::Var(i) => vars[*i],
@@ -139,7 +142,7 @@ impl Expr {
     pub fn lean(&self) -> String {
         match self {
             Expr::Num(n) => n.to_string(),
-            Expr::Var(i) => ["x", "y", "t", "p", "u", "v"][*i].to_string(),
+            Expr::Var(i) => (VARS[*i] as char).to_string(),
             Expr::Bin(op, a, b) => {
                 let (a, b) = (a.lean(), b.lean());
                 match *op {
@@ -163,7 +166,7 @@ impl Expr {
 }
 
 /// One frame: each cell's value picks a character from the ramp, dark to bright.
-/// `picture` is one number per cell, row by row, or empty.
+/// `picture` is empty, or two numbers per cell: p for every cell, row by row, and then q for every cell.
 pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], w: u32, h: u32, t: u32) -> String {
     let ramp: Vec<char> = if ramp.is_empty() { RAMP } else { ramp }.chars().collect();
     let mut out = String::new();
@@ -173,9 +176,10 @@ pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], w: u32, h: u32, t: u32) ->
             out.push('\n');
         }
         for x in 0..w {
-            let p = if picture.len() == (w * h) as usize { picture[(y * w + x) as usize] } else { 0 };
+            let (here, cells) = ((y * w + x) as usize, (w * h) as usize);
+            let [p, q, r] = if picture.len() == cells * 2 { [picture[here], picture[cells + here], picture[cells + ((h - 1 - y) * w + x) as usize]] } else { [0; 3] };
             let (u, v) = (x * 255 / (w - 1).max(1), y * 255 / (h - 1).max(1));
-            out.push(ramp[expr.eval([x as u8, y as u8, t as u8, p, u as u8, v as u8]) as usize * ramp.len() / 256]);
+            out.push(ramp[expr.eval([x as u8, y as u8, t as u8, p, q, r, u as u8, v as u8]) as usize * ramp.len() / 256]);
         }
     }
     out

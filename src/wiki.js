@@ -52,7 +52,8 @@ const paper = () => {
   return across => tones[tones.length > 1 && across >= 0.5 ? 1 : 0]
 }
 
-// A picture as one number per cell, row by row: how far it stands out from the page behind it there.
+// A picture as two numbers per cell, all of the first and then all of the second.
+// The first, p, is how far it stands out from the page behind it there.
 // So a picture is drawn by its marks, whether the page is dark, light or both. A mark is whatever
 // differs from the picture around it, and the more it differs, and the more colour it has, the further
 // it is pushed from its surroundings: thin lines stay distinct on a busy or a bright ground.
@@ -84,12 +85,31 @@ const standing_out = (img, cols, rows, shape) => {
   soft.getContext('2d').drawImage(small, 0, 0, cols, rows)
   const here = ctx.getImageData(0, 0, cols, rows).data, around = soft.getContext('2d').getImageData(0, 0, cols, rows).data
   const light = (d, i) => (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10, behind = paper()
-  return Uint8Array.from({ length: cols * rows }, (_, cell) => {
+  const cells = cols * rows, out = new Uint8Array(cells * 2), ink = ctx.createImageData(cols, rows)
+  for (let cell = 0; cell < cells; cell++) {
     const i = cell * 4, page = behind((cell % cols) / cols)
-    const mark = Math.abs(light(here, i) - page), ground = Math.abs(light(around, i) - page)
-    const colour = Math.max(here[i], here[i + 1], here[i + 2]) - Math.min(here[i], here[i + 1], here[i + 2])
-    return Math.max(0, Math.min(255, ground + 2 * (mark - ground) + (mark < ground ? -1 : 1) * colour / 2))
-  })
+    const ground = Math.abs(light(around, i) - page), colour = Math.max(here[i], here[i + 1], here[i + 2]) - Math.min(here[i], here[i + 1], here[i + 2])
+    // The grain of the paper is not a mark: a cell that barely differs from its surroundings is ground.
+    const apart = Math.abs(light(here, i) - page) - ground, mark = Math.abs(apart) < 44 && colour < 40 ? 0 : apart
+    out[cell] = Math.max(0, Math.min(255, ground + 2 * mark + (mark && (mark < 0 ? -1 : 1) * colour / 2)))
+    ink.data.set([255, 255, 255, mark ? Math.min(255, 2 * Math.abs(mark) + colour) : 0], i)
+  }
+  // q, how near a cell is to the marks: the marks alone, spread out at every scale and laid over one another.
+  // It falls away from each shape in that shape's own outline.
+  let level = sheet(cols, rows)
+  level.getContext('2d').putImageData(ink, 0, 0)
+  const near = sheet(cols, rows), spread = near.getContext('2d')
+  spread.globalCompositeOperation = 'lighter'
+  // Each wider spread is fainter by itself, so it is given more weight: the field reaches far and thins slowly.
+  for (let weight = 0.3; level.width > 2 && level.height > 2; weight = Math.min(1, weight * 1.6)) {
+    const half = sheet(Math.ceil(level.width / 2), Math.ceil(level.height / 2))
+    half.getContext('2d').drawImage(level, 0, 0, half.width, half.height)
+    spread.globalAlpha = weight
+    spread.drawImage(level = half, 0, 0, cols, rows)
+  }
+  const glow = spread.getImageData(0, 0, cols, rows).data
+  for (let cell = 0; cell < cells; cell++) out[cells + cell] = glow[cell * 4 + 3]
+  return out
 }
 
 async function animate() {
