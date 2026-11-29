@@ -11,6 +11,20 @@
 - [[artist-at-glitch|Artist]] @ [[glitch|GLITCH]]
 - [[welfare-at-symbients|Welfare]] @ [[symbients|Symbients]]
 
+# education
+
+- Financial Engineering (M.Sc) @ EPFL, Switzerland
+- Machine Learning, Biocybernetics @ Jožef Stefan Institute, Slovenia
+- Computer Science @ Uni Roma Tre, Italy
+
+# background
+
+- AI Research Engineer @ Alien Intelligence
+- AI Payments Research @ Nevermined
+- Cultural Agents @ 204.ai
+- Research Engineer, Partner @ CADLabs
+- Machine Learning Research Intern @ Unigestion
+
 # writes
 
 (link pages here as they come into being)
