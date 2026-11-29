@@ -60,11 +60,13 @@ const paper = () => {
 // `shape` is how much taller than wide a cell is. Given one, the picture keeps its own shape: it stands
 // as tall as the block, in the middle.
 const standing_out = (img, cols, rows, shape) => {
+  let span = 0
   const sheet = (wide, tall) => Object.assign(document.createElement('canvas'), { width: wide, height: tall })
   const canvas = sheet(cols, rows), ctx = canvas.getContext('2d')
   if (shape) {
     // Beyond the picture, each side carries on as plain ground, in the tone of the picture's own edge there.
     const wide = rows * shape * img.width / img.height, left = (cols - wide) / 2
+    span = Math.round(wide)
     const edge = sheet(2, 1), tone = edge.getContext('2d')
     tone.drawImage(img, 0, 0, img.width / 16, img.height, 0, 0, 1, 1)
     tone.drawImage(img, img.width * 15 / 16, 0, img.width / 16, img.height, 1, 0, 1, 1)
@@ -109,7 +111,7 @@ const standing_out = (img, cols, rows, shape) => {
   }
   const glow = spread.getImageData(0, 0, cols, rows).data
   for (let cell = 0; cell < cells; cell++) out[cells + cell] = glow[cell * 4 + 3]
-  return out
+  return [out, span]
 }
 
 async function animate() {
@@ -136,8 +138,8 @@ async function animate() {
     let t = 0, seen = {}
     every(gen, () => {
       const [cols, rows, shape] = bg ? cells(gen) : [+gen.dataset.w, +gen.dataset.h]
-      const marks = picture ? seen[[cols, rows, getComputedStyle(document.body).background]] ??= standing_out(picture, cols, rows, shape) : new Uint8Array(0)
-      gen.textContent = get(w.gen_frame(...put(gen.dataset.expr), ...put(gen.dataset.ramp), ...put_bytes(marks), cols, rows, ++t))
+      const [marks, span] = picture ? seen[[cols, rows, getComputedStyle(document.body).background]] ??= standing_out(picture, cols, rows, shape) : [new Uint8Array(0), 0]
+      gen.textContent = get(w.gen_frame(...put(gen.dataset.expr), ...put(gen.dataset.ramp), ...put_bytes(marks), span, cols, rows, ++t))
     })
   }
 }

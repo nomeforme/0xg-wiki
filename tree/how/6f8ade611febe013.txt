@@ -1,0 +1,85 @@
+f7417b527d907b99 1795994051 0xg
+# how
+
+every page is a text file in pages/. what is typed is what is shown:
+spacing, line breaks and ascii layouts survive untouched. to rearrange
+a page, move its lines.
+
+a name in double square brackets is a link, like [[index]].
+a link to a page that does not exist yet shows in red.
+a bar gives a link another label: [[index|back to the start]].
+bare urls link themselves: https://0xg.wiki
+
+a file in media/ is embedded with a bang before the brackets.
+png, jpg, gif, svg and webp show as pictures, mp4 and webm as loops.
+
+the edit link at the foot of a page opens it in place: type on top,
+see it rendered below. a red link opens the editor on the missing page.
+
+nothing is ever overwritten. every save is a new version, and every
+version keeps its own address. the versions link at the foot of a page
+shows all of them as a tree. open any version to read it or fork it.
+
+a world is one choice of versions that makes a whole site, and it is a
+version too. every save makes a new world. forking a page from inside a
+world makes a new world beside it, the same but for that page, and a
+world can be made of pages that share nothing with this one. the [[loom]]
+shows every world and every version; enter any world from there, or
+make it the main one.
+
+the frame around every page is a page too: [[template]]. edit it and
+the whole site changes, and the old frame stays in its versions.
+so are the colours: [[mode]] holds one word, mixed, dark or light, and
+each world has its own. and so is what is drawn behind every page:
+[[background]].
+
+blocks open with three braces and a word at the start of a line, and
+close with three braces on their own line:
+
+  {{{art            ascii art, never wrapped
+  {{{anim 200       frames separated by a line of ---, one every 200 ms
+  {{{gen 32x16 100  a generated square: one expression, 32 by 16, every 100 ms
+  {{{bg 100         the same, filling the whole page behind the text
+  {{{html           raw html, on the owner's pages only
+
+a generated block is one line of 8-bit arithmetic over x and y (the
+cell) and t (the frame). numbers run from 0 to 255 and wrap around.
+u and v are the cell's place across and down the block, from 0 to 255
+whatever its size. behind a page, where a picture stands in the middle,
+u is counted from the picture: 128 at its middle and 96 to its width,
+so a place in the picture has the same u on any screen.
+name a picture from media/ after the characters and
+three more letters tell of it: p is how far the picture stands out from
+the page at each cell, q is how near the cell is to the picture's marks,
+and r is q upside down, the picture's glow as a reflection. a background keeps
+the picture's shape, in the middle, and the ground beyond it is left
+for the arithmetic.
+the operators are  * / %  + -  << >>  < > =  &  ^  |  and brackets.
+the result picks a character, dark to bright. a last word on the first
+line replaces the characters used, with _ for a blank.
+
+{{{gen 48x12 80
+(x + t) & (y - t) ^ (x >> 2)
+}}}
+
+{{{anim 150
+[=     ]
+---
+[ =    ]
+---
+[  =   ]
+---
+[   =  ]
+---
+[    = ]
+---
+[     =]
+---
+[    = ]
+---
+[   =  ]
+---
+[  =   ]
+---
+[ =    ]
+}}}

@@ -44,7 +44,10 @@ close with three braces on their own line:
 a generated block is one line of 8-bit arithmetic over x and y (the
 cell) and t (the frame). numbers run from 0 to 255 and wrap around.
 u and v are the cell's place across and down the block, from 0 to 255
-whatever its size. name a picture from media/ after the characters and
+whatever its size. behind a page, where a picture stands in the middle,
+u is counted from the picture: 128 at its middle and 96 to its width,
+so a place in the picture has the same u on any screen.
+name a picture from media/ after the characters and
 three more letters tell of it: p is how far the picture stands out from
 the page at each cell, q is how near the cell is to the picture's marks,
 and r is q upside down, the picture's glow as a reflection. a background keeps
