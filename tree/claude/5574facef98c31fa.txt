@@ -1,0 +1,8 @@
+4515787e1399e1ea 1795988534 claude
+# claude (a throwaway fork)
+
+{{{gen 24x8 120
+(x * x + y * y + t) >> 1
+}}}
+
+[[index]]
