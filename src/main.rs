@@ -479,15 +479,20 @@ fn build() -> io::Result<bool> {
     }
     // The scripts are asked for by a stamp of their contents, so a browser never pairs a new page with an old script.
     let stamp = fnv(&[SCRIPT.as_bytes(), &fs::read(WASM).unwrap_or_default()].concat());
+    // Every page carries a stamp of everything it was built from. A page the browser kept from an
+    // earlier build sees that the stamp has moved on, and fetches itself again.
+    let mut problems = vec![];
+    let nodes = load(&mut problems);
+    let sources = format!("{stamp}{:?}{}{}", working()?, fs::read_to_string("tree/world/main").unwrap_or_default(), nodes.iter().map(|n| n.raw.as_str()).collect::<String>());
+    let built = fnv(sources.as_bytes());
+    fs::write(out.join("stamp.txt"), &built)?;
     // A frame is finished with the world's mode: the one word on its page called mode.
     let finished = |frame: &str, mode: &str| {
         let word = mode.split_whitespace().next().filter(|w| w.bytes().all(|b| b.is_ascii_lowercase())).unwrap_or("dark");
-        frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\"")).replace("%mode%", word)
+        frame.replace("src=\"wiki.js\"", &format!("src=\"wiki.js?{stamp}\" data-build=\"{built}\"")).replace("%mode%", word)
     };
     let frame = finished(&fs::read_to_string("pages/template.txt")?, &fs::read_to_string("pages/mode.txt").unwrap_or_default());
     *FRAME.lock().unwrap() = frame.clone();
-    let mut problems = vec![];
-    let nodes = load(&mut problems);
     let (main, main_map) = main_world(&nodes);
     let main_id = main.map_or(ROOT, |k| &nodes[k].id);
     for node in &nodes {

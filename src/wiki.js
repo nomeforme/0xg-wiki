@@ -137,6 +137,15 @@ async function edit() {
   box.focus()
 }
 
+// A page the browser kept from before the last build replaces itself with the current one, once.
+const built = document.querySelector('script[data-build]')?.dataset.build
+fetch('stamp.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : built).then(async now => {
+  if (!built || now === built || sessionStorage.refreshed === now) return
+  sessionStorage.refreshed = now
+  await fetch(location.href, { cache: 'reload' })
+  location.reload()
+})
+
 animate()
 document.getElementById('edit')?.addEventListener('click', e => { e.preventDefault(); edit() })
 if (data.kind === 'new' && /^[a-z0-9-]+$/.test(data.name)) edit()
