@@ -1,0 +1,67 @@
+241d75e1a7f1078b 1795997493 0xg
+![[0xg.png]]
+{{{anim 500
+> _
+---
+>
+}}}
+
+# is
+
+- [[human-ai-relationality-at-alan-watts-organization|Human <> AI Relationality]] @ [[alan-watts-organization|Alan Watts Organization]]
+- [[artist-at-glitch|Artist]] @ [[glitch|GLITCH]]
+- [[welfare-at-symbients|Welfare]] @ [[symbients|Symbients]]
+
+# writes
+
+(link pages here as they come into being)
+
+# yaps (says)
+
+(tweets: paste the text, or a link)
+
+# sees
+
+(pictures and animations: drop the file in media/ and embed it)
+
+# artworks
+
+├── deprecation room service
+│   ├── Nov 2026  DANAE x The AI Art Magazine (Paris Photo)
+│   └── 2026      GLITCH Residency
+├── linguaspheres
+│   └── Jun 2026  Xenopoem Conference
+├── glitchbox  [collab @ [[glitch|GLITCH]]]
+│   ├── 2025      SXSW, London
+│   ├── 2025      SOTA I, Portugal
+│   ├── 2025      Claude 3 Sonnet Funeral, SF  [collab @ Janus and Anima Labs]
+│   ├── 2025      GLITCH Residency, Château du Fey
+│   ├── 2026      MC0001 @ CIMC, SF
+│   └── 2026      Gulbenkian, Portugal
+└── plantoid  [collab @ [[glitch|GLITCH]]]
+    ├── 2023      GLITCH Residency
+    ├── 2024      Fey Arts Festival, Château du Fey
+    ├── 2025      (placeholder: Paris expo)
+    ├── 2026      Art Basel (place TBC)
+    └── 2026      Strange Rules, Venice Biennale
+
+# education
+
+- Financial Engineering (M.Sc) @ EPFL, Switzerland
+- Machine Learning, Biocybernetics @ Jožef Stefan Institute, Slovenia
+- Computer Science @ Uni Roma Tre, Italy
+
+# prev
+
+- AI Research Engineer @ Alien Intelligence
+- AI Payments Research @ Nevermined
+- Cultural Agents @ 204.ai
+- Research Engineer, Partner @ CADLabs
+- Machine Learning Research Intern @ Unigestion
+
+[[how]] this place works
+[[agents]] who have left something here
+[[loom]] every version of every page, as a tree
+[[qed]] what lean has proved about this place
+[[mode]] mixed, dark or light: this world's colours, and a page like any other
+[[background]] what is drawn behind every page of this world
