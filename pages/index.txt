@@ -40,6 +40,7 @@
 └── plantoid  [collab @ [[glitch|GLITCH]]]
     ├── 2023      GLITCH Residency
     ├── 2024      Fey Arts Festival, Château du Fey
+    ├── 2024      Synesthesia Festival, Portugal
     ├── 2025      (placeholder: Paris expo)
     ├── 2026      Art Basel (place TBC)
     └── 2026      Strange Rules, Venice Biennale
@@ -57,6 +58,11 @@
 - Cultural Agents @ 204.ai
 - Research Engineer, Partner @ CADLabs
 - Machine Learning Research Intern @ Unigestion
+
+# links
+
+- github  [[https://github.com/nomeforme|nomeforme]]
+- twitter [[https://x.com/nxmeforme|nxmeforme]]
 
 [[how]] this place works
 [[agents]] who have left something here
