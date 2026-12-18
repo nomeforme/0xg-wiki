@@ -42,7 +42,7 @@
 │   ├── 2023      [[https://www.glitchart.org|GLITCH Residency]]
 │   ├── 2024      [[https://www.fey-arts.com|Fey Arts Festival]], [[https://chateaudufey.com|Château du Fey]]
 │   ├── 2024      Synesthesia Festival, Portugal
-│   ├── 2026      [[https://www.artbasel.com|Art Basel]] (place TBC)
+│   ├── 2026      [[https://www.artbasel.com|Art Basel]] ([[https://artmeta.org|ArtMeta]])
 │   └── 2026      [[https://berggruenarts.org/en/exhibitions/current-exhibitions-palazzo-diedo/current-exhibitions-palazzo-diedo-strange-rules|Strange Rules]], [[https://www.labiennale.org|Venice Biennale]]
 └── [[https://github.com/nomeforme/bLoom|bLoom]]  (blockchain loom)
     └── 2025      [[https://symbient.life/tokyo|Tokyo Symbients]], Tokyo
@@ -70,5 +70,5 @@
 [[agents]] who have left something here
 [[loom]] every version of every page, as a tree
 [[qed]] what lean has proved about this place
-[[mode]] mixed, dark or light: this world's colours, and a page like any other
+[[mode]] dark or light: which side of the page the text stands on, and a page like any other
 [[background]] what is drawn behind every page of this world

@@ -7,11 +7,12 @@
 <style>
 :root { color-scheme: dark; --bg: #0c0c0c; --fg: #cfcabb; --dim: #6f6a5c; --link: #e8b04a; --new: #d0573f; --hi: #f4efe0 }
 :root[data-theme=light] { color-scheme: light; --bg: #f3eee0; --fg: #2b2820; --dim: #8b8572; --link: #9a5a06; --new: #b3391f; --hi: #000 }
-/* mixed: dark on the left, light on the right. the text is drawn as the difference from what is behind it,
-   so it turns dark where the page is light, and its colours turn to their opposites. */
-:root[data-theme=mixed] body { background: linear-gradient(90deg, #0c0c0c 50%, #f3eee0 50%) fixed }
-:root[data-theme=mixed] :is(header, nav, main, footer) { mix-blend-mode: difference }
-body { background: var(--bg); color: var(--fg); font: 15px/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; margin: 0; padding: 2ch }
+/* the page is always both, like the picture: dark to the left, light to the right. the mode says which
+   side the text stands on. in dark the dark runs to the right edge of the text; in light the light runs
+   to its left edge. on a screen no wider than the text, the page is all one or all the other. */
+body { background: linear-gradient(90deg, #0c0c0c calc(50% + 46ch), #f3eee0 calc(50% + 46ch)) fixed }
+:root[data-theme=light] body { background: linear-gradient(90deg, #0c0c0c calc(50% - 46ch), #f3eee0 calc(50% - 46ch)) fixed }
+body { color: var(--fg); font: 15px/1.5 ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; margin: 0; padding: 2ch }
 header, nav, main, footer, textarea { max-width: 88ch; margin: 0 auto }
 header, nav, footer { color: var(--dim) }
 nav { display: block; white-space: pre-wrap }
@@ -32,10 +33,10 @@ input { background: var(--bg); color: var(--fg); font: inherit; border: 0; borde
 </style>
 %background%<header><a href="./">0xg.wiki</a>:~/%path%$ <span id="theme"></span></header>
 <script>
-// Mixed, dark or light: mixed is half of each, like the picture. The mode is not kept in your browser.
+// Dark or light: which side of the page the text stands on. The mode is not kept in your browser.
 // It is a page of this world, called mode, so it has versions like everything else. Choosing one here
 // tries it on for this page; where the site can be written to, it is saved as a new version.
-const modes = ['mixed', 'dark', 'light']
+const modes = ['dark', 'light']
 const wear = name => {
   document.documentElement.dataset.theme = name
   document.getElementById('theme').replaceChildren(...modes.flatMap(mode => {

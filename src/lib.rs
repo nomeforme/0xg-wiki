@@ -167,9 +167,9 @@ impl Expr {
 
 /// One frame: each cell's value picks a character from the ramp, dark to bright.
 /// `picture` is empty, or two numbers per cell: p for every cell, row by row, and then q for every cell.
-/// `span` is how many cells wide a picture standing in the middle of the block is, or 0. With one, u is
-/// measured from the picture and not the block: 128 at its middle, 96 to its width, whatever the block's shape.
-pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], span: u32, w: u32, h: u32, t: u32) -> String {
+/// `span` is how many cells wide a picture standing in the block is, or 0, and `mid` the column its middle
+/// is on. With one, u is measured from the picture and not the block: 128 at its middle, 96 to its width.
+pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], span: u32, mid: i32, w: u32, h: u32, t: u32) -> String {
     let ramp: Vec<char> = if ramp.is_empty() { RAMP } else { ramp }.chars().collect();
     let mut out = String::new();
     let (w, h) = (w.clamp(1, 512), h.clamp(1, 512));
@@ -181,7 +181,7 @@ pub fn frame(expr: &Expr, ramp: &str, picture: &[u8], span: u32, w: u32, h: u32,
             let (here, cells) = ((y * w + x) as usize, (w * h) as usize);
             let [p, q, r] = if picture.len() == cells * 2 { [picture[here], picture[cells + here], picture[cells + ((h - 1 - y) * w + x) as usize]] } else { [0; 3] };
             let v = y * 255 / (h - 1).max(1);
-            let u = if span > 0 { (128 + (2 * x as i64 - w as i64) * 48 / span as i64).clamp(0, 255) as u32 } else { x * 255 / (w - 1).max(1) };
+            let u = if span > 0 { (128 + (x as i64 - mid as i64) * 96 / span as i64).clamp(0, 255) as u32 } else { x * 255 / (w - 1).max(1) };
             out.push(ramp[expr.eval([x as u8, y as u8, t as u8, p, q, r, u as u8, v as u8]) as usize * ramp.len() / 256]);
         }
     }
@@ -272,7 +272,7 @@ pub fn render(text: &str, guest: bool, place: &dyn Fn(&str) -> Option<String>, f
                                 "<span class=\"{class}\" data-w=\"{w}\" data-h=\"{h}\" data-ms=\"{ms}\" data-pic=\"{picture}\" data-ramp=\"{}\" data-expr=\"{}\">{}</span>",
                                 esc(&ramp),
                                 esc(&src),
-                                esc(&frame(&expr, &ramp, &[], 0, w, h, 0))
+                                esc(&frame(&expr, &ramp, &[], 0, 0, w, h, 0))
                             );
                             found.gens.push(src);
                         }
@@ -329,9 +329,9 @@ pub unsafe extern "C" fn render_page(text: *mut u8, text_len: usize, names: *mut
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gen_frame(expr: *mut u8, expr_len: usize, ramp: *mut u8, ramp_len: usize, picture: *mut u8, picture_len: usize, span: u32, w: u32, h: u32, t: u32) -> *const u8 {
+pub unsafe extern "C" fn gen_frame(expr: *mut u8, expr_len: usize, ramp: *mut u8, ramp_len: usize, picture: *mut u8, picture_len: usize, span: u32, mid: i32, w: u32, h: u32, t: u32) -> *const u8 {
     let (expr, ramp, picture) = unsafe { (take(expr, expr_len), take(ramp, ramp_len), take_bytes(picture, picture_len)) };
-    give(parse(&expr).map(|e| frame(&e, &ramp, &picture, span, w, h, t)).unwrap_or_default())
+    give(parse(&expr).map(|e| frame(&e, &ramp, &picture, span, mid, w, h, t)).unwrap_or_default())
 }
 
 #[unsafe(no_mangle)]
