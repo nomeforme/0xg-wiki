@@ -1,0 +1,12 @@
+# kept
+
+pages that are written but have no place on the front page for now.
+
+[[human-ai-relationality-at-alan-watts-organization|Human <> AI Relationality @ Alan Watts Organization]]
+[[alan-watts-organization|Alan Watts Organization]]
+[[artist-at-glitch|Artist @ GLITCH]]
+[[glitch|GLITCH]]
+[[welfare-at-symbients|Welfare @ Symbients]]
+[[symbients|Symbients]]
+
+[[index]]

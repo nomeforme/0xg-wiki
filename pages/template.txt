@@ -6,7 +6,7 @@
 <link rel="icon" href="media/0xg.png">
 <style>
 :root { color-scheme: dark; --bg: #0c0c0c; --fg: #cfcabb; --dim: #6f6a5c; --link: #e8b04a; --new: #d0573f; --hi: #f4efe0 }
-:root[data-theme=light] { color-scheme: light; --bg: #f3eee0; --fg: #2b2820; --dim: #8b8572; --link: #9a5a06; --new: #b3391f; --hi: #000 }
+:root[data-theme=light] { color-scheme: light; --bg: #f3eee0; --fg: #2b2820; --dim: #8b8572; --link: #0b3e96; --new: #b3391f; --hi: #000 }
 /* the page is always both, like the picture: dark to the left, light to the right. the mode says which
    side the text stands on. in dark the dark runs to the right edge of the text; in light the light runs
    to its left edge. on a screen no wider than the text, the page is all one or all the other. */

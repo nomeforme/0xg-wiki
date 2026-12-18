@@ -7,29 +7,22 @@
 
 # is
 
-- [[human-ai-relationality-at-alan-watts-organization|Human <> AI Relationality]] @ [[alan-watts-organization|Alan Watts Organization]] [[https://alanwatts.org|↗]]
-- [[artist-at-glitch|Artist]] @ [[glitch|GLITCH]] [[https://www.glitchart.org|↗]]
-- [[welfare-at-symbients|Welfare]] @ [[symbients|Symbients]] [[https://symbient.life|↗]]
+- Human <> AI Relationality @ [[https://alanwatts.org|Alan Watts Organization]]
+- Artist @ [[https://www.glitchart.org|GLITCH]] [collab @ [[https://animalabs.ai|Anima Labs]]]
+- Welfare @ [[https://symbient.life|Symbients]]
 
-# writes
+# yaps
 
-(link pages here as they come into being)
-
-# yaps (says)
-
-(tweets: paste the text, or a link)
-
-# sees
-
-(pictures and animations: drop the file in media/ and embed it)
+(writings, tweets, pictures and animations, as they come)
 
 # artworks & hyperstitions
 
-├── Deprecation Room Service
+├── [[https://www.art-magazine.ai/edition/b-side-no1|Deprecation Room Service]]
 │   ├── Nov 2026  [[https://www.danae.io|DANAE]] x [[https://www.art-magazine.ai/|The AI Art Magazine]] ([[https://www.parisphoto.com|Paris Photo]])
 │   └── 2026      [[https://www.glitchart.org|GLITCH Residency]]
-├── Linguaspheres
-│   └── Jun 2026  [[https://www.xenopoem.com|Xenopoem Conference]]
+├── [[https://www.xenopoem.com/active/linguaspheres|Linguaspheres]]
+│   ├── Jun 2026  [[https://www.xenopoem.com|Xenopoem Conference]]
+│   └── 2026      [[https://luma.com/mc0001|MC0001]] @ [[https://cimc.ai|CIMC]], SF
 ├── [[https://github.com/nomeforme/glitchbox|Glitchbox]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
 │   ├── 2025      [[https://sxswlondonarts.com/ldn-lab/#glitchbox|SXSW]], London
 │   ├── 2025      SOTA I, Portugal
@@ -72,3 +65,4 @@
 [[qed]] what lean has proved about this place
 [[mode]] dark or light: which side of the page the text stands on, and a page like any other
 [[background]] what is drawn behind every page of this world
+[[kept]] pages written and set aside for now
