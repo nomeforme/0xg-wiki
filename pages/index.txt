@@ -38,11 +38,10 @@
 │   ├── 2026      [[https://luma.com/mc0001|MC0001]] @ [[https://cimc.ai|CIMC]], SF
 │   ├── 2026      [[https://gulbenkian.pt|Gulbenkian]], Portugal
 │   └── 2026      [[https://coevcon.com|CoevCon]], SF
-├── [[https://plantoid.org|Plantoid]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
+├── [[https://plantoid.org|Plantoid]]  [collab @ [[https://en.wikipedia.org/wiki/Primavera_De_Filippi|Primavera De Filippi]] @ [[https://www.glitchart.org|GLITCH]]]
 │   ├── 2023      [[https://www.glitchart.org|GLITCH Residency]]
 │   ├── 2024      [[https://www.fey-arts.com|Fey Arts Festival]], [[https://chateaudufey.com|Château du Fey]]
-│   ├── 2024      [[https://modo.pt/happenings-synesthesia|Synesthesia Festival]], Portugal
-│   ├── 2025      (placeholder: Paris expo)
+│   ├── 2024      Synesthesia Festival, Portugal
 │   ├── 2026      [[https://www.artbasel.com|Art Basel]] (place TBC)
 │   └── 2026      [[https://berggruenarts.org/en/exhibitions/current-exhibitions-palazzo-diedo/current-exhibitions-palazzo-diedo-strange-rules|Strange Rules]], [[https://www.labiennale.org|Venice Biennale]]
 └── [[https://github.com/nomeforme/bLoom|bLoom]]  (blockchain loom)
