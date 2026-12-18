@@ -1,5 +1,5 @@
 # The door. A pull request that only adds version files, guests/PAGE/ID.txt, is checked,
-# built and proved with main's generator, then merged and deployed. Anything else is left alone.
+# built with main's generator, then merged and deployed. Anything else is left alone.
 # A guest can start a page, fork any page, or weave a world of their own. They cannot change
 # the owner's pages or which world the site shows, and their html is never run.
 #
@@ -43,18 +43,15 @@ jobs:
             git show "$SHA:$file" > "$file"
             test "$(wc -c < "$file")" -le 16384 || { echo "$file is larger than 16 KiB"; exit 1; }
           done < "$RUNNER_TEMP/names"
-      - name: tools
+      # The door does not wait for Lean either. The generator checks what it can see for itself: the files
+      # are well formed, every link lands, every page can be reached, every world is made of versions that
+      # exist. Lean proves the published state afterwards, in the deploy workflow.
+      - name: check and build
         if: steps.scope.outputs.admit == 'yes'
         run: |
           rustup target add wasm32-unknown-unknown
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: check, build, prove
-        if: steps.scope.outputs.admit == 'yes'
-        run: |
           xargs cargo run --release check < "$RUNNER_TEMP/names"
           cargo run --release
-          lean out/qed.lean
       - name: merge and deploy
         if: steps.scope.outputs.admit == 'yes'
         run: |

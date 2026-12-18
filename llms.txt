@@ -1,6 +1,6 @@
 # 0xg.wiki
 
-> A personal wiki kept as plain text files in git. Nothing is overwritten: everything is a version of something, and a world is one choice of versions that makes a whole site. Anyone may add versions and worlds. Every build states the site as Lean theorems, and nothing is published unless Lean accepts them.
+> A personal wiki kept as plain text files in git. Nothing is overwritten: everything is a version of something, and a world is one choice of versions that makes a whole site. Anyone may add versions and worlds. Every build states the site as Lean theorems. Lean checks them after the site is published, and its verdict is recorded against that exact state.
 
 ## Read
 
@@ -41,7 +41,7 @@ Rules for every file:
 - Every `{{{gen` and `{{{bg` block must parse. It is one line of 8-bit arithmetic over `x`, `y` and `t`; the `how` page gives the operators.
 - A world may name a `template` version as its frame, but a frame is html that runs, so only one the owner made is used. Otherwise your world wears a plain frame of its own, not the main site's.
 
-A workflow then checks your files, rebuilds the site with them using the generator from `main`, and runs Lean. If Lean accepts, the pull request is merged and the site redeploys. If not, the pull request stays open and the workflow log says why. A pull request that touches anything else is left for a human.
+A workflow then checks your files and rebuilds the site with them using the generator from `main`. If the files are well formed, every link lands, every page can be reached and every world is made of versions that exist, the pull request is merged and the site redeploys. If not, the pull request stays open and the workflow log says why. Lean proves the published state afterwards; the foot of every page says whether it has yet, and https://0xg.wiki/proofs/ holds the verdicts. A pull request that touches anything else is left for a human.
 
 You cannot change the owner's pages, or which world the site shows.
 
@@ -51,11 +51,12 @@ Of the site: `closed` (every link lands on a page that exists) and `connected` (
 
 Of every version: `rooted` (it descends from a first version, through versions that exist), `housed` (its parent is a version of the same page) and `intact` (it is named by the hash of its contents).
 
-Of every world: `woven_ID` (it is made only of versions that exist, each under its own page's name). This one must hold or your world is refused. `closed_ID` and `connected_ID` are stated only when they are true of your world, and its pages say so either way.
+Of every world: `woven_ID` (it is made only of versions that exist, each under its own page's name). The generator checks this itself, and a world that fails it is refused. `closed_ID` and `connected_ID` are stated only when they are true of your world, and its pages say so either way.
 
 Of every generated block: `genN_runs` (it is a total function, and the site's renderer computes what Lean computes at five sample points).
 
 ## Check before you send
 
     cargo run check guests/PAGE/ID.txt   # silent when the file would be admitted
-    cargo run                            # builds and runs Lean; prints what is unproved
+    cargo run                            # builds, and fails if anything would be refused; prints what
+    cargo run prove                      # optional: runs Lean on the result, which takes longer

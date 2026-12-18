@@ -4,6 +4,7 @@
 //   cargo run serve [port]             preview and edit at 127.0.0.1 (default port 8421)
 //   cargo run fork NAME PARENT AUTHOR  read text on stdin, add it as a version of NAME (PARENT `-` starts a page)
 //   cargo run check FILE...            would these version files be admitted?
+//   cargo run prove                    run Lean on the site as it stands and record the verdict in proofs/
 //
 // Everything is a version: tree/PAGE/ID.txt is the owner's, guests/PAGE/ID.txt came in through the door.
 // The page called `world` is special. Each of its versions lists which version of which page makes up
@@ -36,7 +37,8 @@ const SAMPLES: [[u8; 8]; 6] = [[0; 8], [1, 2, 3, 4, 5, 6, 7, 8], [17, 5, 9, 130,
 static BUILD: Mutex<()> = Mutex::new(());
 /// The frame around every page. It is itself a page, pages/template.txt, so the layout has versions too.
 static FRAME: Mutex<String> = Mutex::new(String::new());
-static CHECKED: Mutex<Option<(String, Proof)>> = Mutex::new(None);
+/// The worlds Lean has proved, for the loom to mark.
+static PROVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// One version of one page. The file is a header line, `PARENT TIME AUTHOR`, then the text.
 /// ID is the hash of the whole file, so a version cannot change without changing name.
@@ -338,7 +340,7 @@ theorem intact : texts.map fnv = ids := by native_decide
         out += &format!("\n/-! {}@{} -/\n", node.page, node.id);
         state(&mut out, key.clone(), format!("v{k}_rooted"), format!("climb count {k} = true"), "decide");
         state(&mut out, key.clone(), format!("v{k}_housed"), format!("parent.getD {k} 0 = count ∨ home.getD (parent.getD {k} 0) t = home.getD {k} t"), "decide");
-        state(&mut out, key, format!("v{k}_intact"), format!("fnv (texts.getD {k} \"\") = 0x{}", node.id), "native_decide");
+        state(&mut out, key, format!("v{k}_intact"), format!("(texts.map fnv).getD {k} 0 = 0x{}", node.id), "rw [intact]; first | done | decide");
     }
 
     out += "\n/-! ## World by world\n\nA world is a version of the page `world`: a list of which version of which page makes up a site.\nwoven: it is made only of versions that exist, each under its own page's name.\nclosed and connected are stated for a world only when they are true of it. -/\n";
@@ -371,22 +373,44 @@ theorem intact : texts.map fnv = ids := by native_decide
     (out, local)
 }
 
-/// Run Lean on the proof. In the preview this is repeated only when the proof text changes.
-fn prove(proof: &str) -> Proof {
-    let mut checked = CHECKED.lock().unwrap();
-    if let Some((text, result)) = checked.as_ref().filter(|(text, _)| text == proof) {
-        let _ = text;
-        return result.clone();
+/// What Lean has said about a state of the site. A proof is about one exact state, and the proof
+/// text is determined by that state, so the verdict is kept in proofs/ under the hash of the text.
+/// It can be written long after the state was built: the state does not change, so it still holds.
+fn verdict_on(proof: &str) -> Proof {
+    match fs::read_to_string(format!("proofs/{}.txt", fnv(proof.as_bytes()))) {
+        Ok(record) if record.starts_with("proved") => Proof::Proved,
+        Ok(record) => Proof::Rejected(record.split_once("\n\n").map_or("", |(_, said)| said).to_string()),
+        Err(_) => Proof::Unchecked,
+    }
+}
+
+/// Run Lean on out/qed.lean and record what it says. Slow, and never part of building.
+fn prove() -> io::Result<bool> {
+    let proof = fs::read_to_string("out/qed.lean")?;
+    if !matches!(verdict_on(&proof), Proof::Unchecked) {
+        eprintln!("this state already has a verdict");
+        return Ok(matches!(verdict_on(&proof), Proof::Proved));
     }
     let elan = format!("{}/.elan/bin/lean", env::var("HOME").unwrap_or_default());
-    let run = ["lean", &elan].iter().find_map(|bin| Command::new(bin).arg("out/qed.lean").output().ok());
-    let result = match run {
-        Some(run) if run.status.success() => Proof::Proved,
-        Some(run) => Proof::Rejected(String::from_utf8_lossy(&run.stdout).to_string() + &String::from_utf8_lossy(&run.stderr)),
-        None => Proof::Unchecked,
+    let Some(run) = ["lean", &elan].iter().find_map(|bin| Command::new(bin).arg("out/qed.lean").output().ok()) else {
+        return Err(io::Error::other("lean is not installed"));
     };
-    *checked = Some((proof.to_string(), result.clone()));
-    result
+    let version = ["lean", &elan].iter().find_map(|bin| Command::new(bin).arg("--version").output().ok());
+    let version = version.map(|v| String::from_utf8_lossy(&v.stdout).trim().to_string()).unwrap_or_default();
+    let world = fs::read_to_string("tree/world/main").unwrap_or_default();
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let said = String::from_utf8_lossy(&run.stdout).to_string() + &String::from_utf8_lossy(&run.stderr);
+    let verdict = if run.status.success() { "proved" } else { "rejected" };
+    fs::create_dir_all("proofs")?;
+    fs::write(format!("proofs/{}.txt", fnv(proof.as_bytes())), format!("{verdict}\nworld {}\ntime {time}\n{version}\n\n{said}", world.trim()))?;
+    eprintln!("lean: {verdict}");
+    Ok(run.status.success())
+}
+
+/// The worlds that were main in a state Lean has proved.
+fn proved_worlds() -> Vec<String> {
+    let records = fs::read_dir("proofs").into_iter().flatten().flatten().filter_map(|f| fs::read_to_string(f.path()).ok());
+    records.filter(|r| r.starts_with("proved")).filter_map(|r| Some(r.lines().nth(1)?.strip_prefix("world ")?.to_string())).collect()
 }
 
 struct Page<'a> {
@@ -459,6 +483,9 @@ fn weave(nodes: &[&Node], parent: Option<&Node>, prefix: &str, head: Option<&str
         }
         if before.contains(&node.id.as_str()) {
             note += "  was main";
+        }
+        if node.page == "world" && PROVED.lock().unwrap().contains(&node.id) {
+            note += "  ∎";
         }
         if parent.is_none() && node.parent != ROOT {
             note += "  <- its parent is missing";
@@ -629,8 +656,16 @@ fn build() -> io::Result<bool> {
 
     let (proof, local) = lean(&names, &edges, &nodes, main, &worlds, &gens);
     fs::write(out.join("qed.lean"), &proof)?;
-    let result = prove(&proof);
-    let ok = problems.is_empty() && !matches!(result, Proof::Rejected(_));
+    for record in fs::read_dir("proofs").into_iter().flatten().flatten() {
+        fs::create_dir_all(out.join("proofs"))?;
+        fs::copy(record.path(), out.join("proofs").join(record.file_name()))?;
+    }
+    *PROVED.lock().unwrap() = proved_worlds();
+    let result = verdict_on(&proof);
+    // Building does not wait for Lean. What the generator can see for itself decides whether a build is
+    // sound: no problems, no link that leads nowhere, no page out of reach, no world made of missing versions.
+    let woven = worlds.iter().all(|world| world.made.iter().all(|(_, version)| version.is_some()));
+    let ok = problems.is_empty() && wanted.is_empty() && seen.iter().all(|s| *s) && woven && !matches!(result, Proof::Rejected(_));
     let proved = ok && matches!(result, Proof::Proved);
     // The foot of a page: the verdict on the whole build, then the theorems about this one thing.
     let verdict = |keys: &[String], note: &str| {
@@ -642,7 +677,7 @@ fn build() -> io::Result<bool> {
         match (&result, problems.len()) {
             (Proof::Rejected(_), _) => "<a class=\"new\" href=\"qed\">✗ lean rejects this build</a>".to_string(),
             (_, count @ 1..) => format!("<a class=\"new\" href=\"all\">✗ {count} problems</a>"),
-            (Proof::Unchecked, _) => "<a href=\"qed\">? not checked: lean is not installed here</a>".to_string(),
+            (Proof::Unchecked, _) => "<a href=\"qed\">… lean has not checked this state of the site yet</a>".to_string(),
             (Proof::Proved, _) if own.is_empty() => "<a href=\"qed\">∎ the site is proved in lean</a>".to_string(),
             (Proof::Proved, _) => format!(
                 "<details><summary><a href=\"qed\">∎ the site is proved in lean</a>, and {} of its theorems are about this {note}</summary><span class=\"art\">{}</span></details>",
@@ -809,14 +844,17 @@ fn build() -> io::Result<bool> {
 
     let state = match &result {
         Proof::Proved => "lean accepts every theorem below for the site as it is now.".to_string(),
-        Proof::Unchecked => "lean is not installed here, so nothing below has been checked.".to_string(),
+        Proof::Unchecked => "lean has not checked this state of the site yet. the site does not wait for it: the proof\nis run afterwards, and its verdict is recorded against this exact state.".to_string(),
         Proof::Rejected(why) => format!("<span class=\"new\">lean rejects this build:\n\n{}</span>", esc(why)),
     };
     let qed = format!(
         "<strong># qed</strong>
 
 this site, stated as theorems about itself. the file below is written from the
-site's own files on every build, and a build that lean rejects is not deployed.
+site's own files on every build. lean checks it afterwards, and its verdict is
+kept under the hash of this text in <a href=\"proofs/\">proofs/</a>: a state of the site never changes,
+so a proof of it made later is still a proof of it. in the <a href=\"loom\">loom</a>, ∎ marks the
+worlds that were proved while they were main.
 
 {state}
 
@@ -839,8 +877,8 @@ closed_ID, connected_ID         stated for a world only when true of it
 genN_runs                       a generative block is a total function, and the site's
                                 renderer computes what lean computes at {} sample points
 
-the hash theorems are checked by compiled evaluation (native_decide), which
-also trusts lean's compiler. everything else is checked by lean's kernel.
+intact is checked by compiled evaluation (native_decide), which also trusts
+lean's compiler. everything else is checked by lean's kernel.
 
 <a href=\"qed.lean\">qed.lean</a>
 
@@ -1066,6 +1104,13 @@ fn main() -> io::Result<()> {
     let wasm = Command::new("cargo").args(["build", "--quiet", "--release", "--lib", "--target", "wasm32-unknown-unknown"]).status();
     if !wasm.is_ok_and(|s| s.success()) {
         eprintln!("could not build the wasm renderer (try: rustup target add wasm32-unknown-unknown)");
+    }
+    if args.first() == Some(&"prove") {
+        // Afterwards, and as slow as it likes: ask Lean about the state as it stands, and keep the answer.
+        build()?;
+        let proved = prove()?;
+        build()?;
+        std::process::exit(!proved as i32);
     }
     if args.first() != Some(&"serve") {
         record()?;

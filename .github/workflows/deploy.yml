@@ -7,10 +7,12 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  # Building and publishing never wait for Lean.
   deploy:
     runs-on: ubuntu-latest
     environment:
@@ -18,17 +20,11 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: tools
-        run: |
-          rustup target add wasm32-unknown-unknown
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: record and build
         run: |
+          rustup target add wasm32-unknown-unknown
           cargo run --release
           test -f out/wiki.wasm
-      - name: prove
-        run: lean out/qed.lean
       # A page edited without running the generator gets its new version recorded here.
       - name: keep recorded versions
         run: |
@@ -44,3 +40,33 @@ jobs:
           path: out
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # Afterwards, Lean is asked about the state that was just published. Its verdict is kept in
+  # proofs/ under the hash of the proof text, and the site is published once more to show it.
+  # A state that already has a verdict is left alone, so this does not loop.
+  prove:
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: tools
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: prove
+        run: cargo run --release prove || echo "lean did not accept this state; the verdict is recorded all the same"
+      - name: keep the verdict
+        run: |
+          git add proofs
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Record Lean's verdict"
+            git push
+            gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi
