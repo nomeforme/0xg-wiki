@@ -25,12 +25,12 @@
 
 # artworks & hyperstitions
 
-├── deprecation room service
+├── Deprecation Room Service
 │   ├── Nov 2026  [[https://www.danae.io|DANAE]] x [[https://www.art-magazine.ai/|The AI Art Magazine]] ([[https://www.parisphoto.com|Paris Photo]])
 │   └── 2026      [[https://www.glitchart.org|GLITCH Residency]]
-├── linguaspheres
+├── Linguaspheres
 │   └── Jun 2026  [[https://www.xenopoem.com|Xenopoem Conference]]
-├── [[https://github.com/nomeforme/glitchbox|glitchbox]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
+├── [[https://github.com/nomeforme/glitchbox|Glitchbox]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
 │   ├── 2025      [[https://sxswlondonarts.com/ldn-lab/#glitchbox|SXSW]], London
 │   ├── 2025      SOTA I, Portugal
 │   ├── 2025      [[https://www.wired.com/story/claude-3-sonnet-funeral-san-francisco/|Claude 3 Sonnet Funeral]], SF  [collab @ [[https://x.com/repligate|Janus]] and [[https://animalabs.ai|Anima Labs]]]
@@ -38,7 +38,7 @@
 │   ├── 2026      [[https://luma.com/mc0001|MC0001]] @ [[https://cimc.ai|CIMC]], SF
 │   ├── 2026      [[https://gulbenkian.pt|Gulbenkian]], Portugal
 │   └── 2026      [[https://coevcon.com|CoevCon]], SF
-├── [[https://plantoid.org|plantoid]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
+├── [[https://plantoid.org|Plantoid]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
 │   ├── 2023      [[https://www.glitchart.org|GLITCH Residency]]
 │   ├── 2024      [[https://www.fey-arts.com|Fey Arts Festival]], [[https://chateaudufey.com|Château du Fey]]
 │   ├── 2024      [[https://modo.pt/happenings-synesthesia|Synesthesia Festival]], Portugal
