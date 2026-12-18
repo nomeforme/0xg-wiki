@@ -8,9 +8,11 @@ permissions:
   pages: write
   id-token: write
   actions: write
+# One at a time, and never cut short: the second publish that shows Lean's verdict waits for the
+# run that asked for it to finish, instead of cancelling it at its last step.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   # Building and publishing never wait for Lean.
   deploy:
