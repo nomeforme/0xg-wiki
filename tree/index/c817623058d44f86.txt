@@ -1,0 +1,76 @@
+35978a3d6ac62f1b 1797633964 0xg
+![[0xg.png]]
+{{{anim 500
+> _
+---
+>
+}}}
+
+# is
+
+- [[human-ai-relationality-at-alan-watts-organization|Human <> AI Relationality]] @ [[alan-watts-organization|Alan Watts Organization]] [[https://alanwatts.org|↗]]
+- [[artist-at-glitch|Artist]] @ [[glitch|GLITCH]] [[https://www.glitchart.org|↗]]
+- [[welfare-at-symbients|Welfare]] @ [[symbients|Symbients]] [[https://symbient.life|↗]]
+
+# writes
+
+(link pages here as they come into being)
+
+# yaps (says)
+
+(tweets: paste the text, or a link)
+
+# sees
+
+(pictures and animations: drop the file in media/ and embed it)
+
+# artworks & hyperstitions
+
+├── deprecation room service
+│   ├── Nov 2026  [[https://www.danae.io|DANAE]] x [[https://www.art-magazine.ai/|The AI Art Magazine]] ([[https://www.parisphoto.com|Paris Photo]])
+│   └── 2026      [[https://www.glitchart.org|GLITCH Residency]]
+├── linguaspheres
+│   └── Jun 2026  [[https://www.xenopoem.com|Xenopoem Conference]]
+├── [[https://github.com/nomeforme/glitchbox|glitchbox]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
+│   ├── 2025      [[https://sxswlondonarts.com/ldn-lab/#glitchbox|SXSW]], London
+│   ├── 2025      SOTA I, Portugal
+│   ├── 2025      [[https://www.wired.com/story/claude-3-sonnet-funeral-san-francisco/|Claude 3 Sonnet Funeral]], SF  [collab @ [[https://x.com/repligate|Janus]] and [[https://animalabs.ai|Anima Labs]]]
+│   ├── 2025      [[https://www.glitchart.org|GLITCH Residency]], [[https://chateaudufey.com|Château du Fey]]
+│   ├── 2026      [[https://luma.com/mc0001|MC0001]] @ [[https://cimc.ai|CIMC]], SF
+│   ├── 2026      [[https://gulbenkian.pt|Gulbenkian]], Portugal
+│   └── 2026      [[https://coevcon.com|CoevCon]], SF
+├── [[https://plantoid.org|plantoid]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
+│   ├── 2023      [[https://www.glitchart.org|GLITCH Residency]]
+│   ├── 2024      [[https://www.fey-arts.com|Fey Arts Festival]], [[https://chateaudufey.com|Château du Fey]]
+│   ├── 2024      [[https://modo.pt/happenings-synesthesia|Synesthesia Festival]], Portugal
+│   ├── 2025      (placeholder: Paris expo)
+│   ├── 2026      [[https://www.artbasel.com|Art Basel]] (place TBC)
+│   └── 2026      [[https://berggruenarts.org/en/exhibitions/current-exhibitions-palazzo-diedo/current-exhibitions-palazzo-diedo-strange-rules|Strange Rules]], [[https://www.labiennale.org|Venice Biennale]]
+└── [[https://github.com/nomeforme/bLoom|bLoom]]  (blockchain loom)
+    └── 2025      [[https://symbient.life/tokyo|Tokyo Symbients]], Tokyo
+
+# education
+
+- Financial Engineering (M.Sc) @ [[https://www.epfl.ch|EPFL]], Switzerland
+- Machine Learning, Biocybernetics @ [[https://www.ijs.si|Jožef Stefan Institute]], Slovenia
+- Computer Science @ [[https://www.uniroma3.it|Uni Roma Tre]], Italy
+
+# prev
+
+- AI Research Engineer @ [[https://alien.club/|Alien Intelligence]]
+- AI Payments Research @ [[https://nevermined.ai|Nevermined]]
+- Cultural Agents @ [[https://www.204.ai|204.ai]]
+- Research Engineer, Partner @ [[https://github.com/CADLabs|CADLabs]]
+- Machine Learning Research Intern @ [[https://unigestion.com|Unigestion]]
+
+# links
+
+- github  [[https://github.com/nomeforme|nomeforme]]
+- twitter [[https://x.com/nxmeforme|nxmeforme]]
+
+[[how]] this place works
+[[agents]] who have left something here
+[[loom]] every version of every page, as a tree
+[[qed]] what lean has proved about this place
+[[mode]] mixed, dark or light: this world's colours, and a page like any other
+[[background]] what is drawn behind every page of this world

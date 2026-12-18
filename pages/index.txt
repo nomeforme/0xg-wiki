@@ -26,14 +26,14 @@
 # artworks & hyperstitions
 
 ├── deprecation room service
-│   ├── Nov 2026  [[https://www.danae.io|DANAE]] x The AI Art Magazine ([[https://www.parisphoto.com|Paris Photo]])
+│   ├── Nov 2026  [[https://www.danae.io|DANAE]] x [[https://www.art-magazine.ai/|The AI Art Magazine]] ([[https://www.parisphoto.com|Paris Photo]])
 │   └── 2026      [[https://www.glitchart.org|GLITCH Residency]]
 ├── linguaspheres
 │   └── Jun 2026  [[https://www.xenopoem.com|Xenopoem Conference]]
 ├── [[https://github.com/nomeforme/glitchbox|glitchbox]]  [collab @ [[https://www.glitchart.org|GLITCH]]]
 │   ├── 2025      [[https://sxswlondonarts.com/ldn-lab/#glitchbox|SXSW]], London
 │   ├── 2025      SOTA I, Portugal
-│   ├── 2025      Claude 3 Sonnet Funeral, SF  [collab @ Janus and [[https://animalabs.ai|Anima Labs]]]
+│   ├── 2025      [[https://www.wired.com/story/claude-3-sonnet-funeral-san-francisco/|Claude 3 Sonnet Funeral]], SF  [collab @ [[https://x.com/repligate|Janus]] and [[https://animalabs.ai|Anima Labs]]]
 │   ├── 2025      [[https://www.glitchart.org|GLITCH Residency]], [[https://chateaudufey.com|Château du Fey]]
 │   ├── 2026      [[https://luma.com/mc0001|MC0001]] @ [[https://cimc.ai|CIMC]], SF
 │   ├── 2026      [[https://gulbenkian.pt|Gulbenkian]], Portugal
@@ -56,7 +56,7 @@
 
 # prev
 
-- AI Research Engineer @ [[https://datastreaming.ai|Alien Intelligence]]
+- AI Research Engineer @ [[https://alien.club/|Alien Intelligence]]
 - AI Payments Research @ [[https://nevermined.ai|Nevermined]]
 - Cultural Agents @ [[https://www.204.ai|204.ai]]
 - Research Engineer, Partner @ [[https://github.com/CADLabs|CADLabs]]
