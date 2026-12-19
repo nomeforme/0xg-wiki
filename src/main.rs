@@ -688,15 +688,10 @@ fn build() -> io::Result<bool> {
     };
     let _ = proved;
 
-    for (j, (name, body)) in names.iter().zip(&bodies).enumerate() {
+    for (name, body) in names.iter().zip(&bodies) {
         let (text, kind, head) = &live[name];
         let versions = nodes.iter().filter(|node| node.page == *name).count();
         let mut foot = String::new();
-        let back = edges.iter().filter(|(a, b)| *b == j && *a != j).map(|(a, _)| format!("<a href=\"{}\">{}</a>", href(&names[*a]), names[*a]));
-        let back = back.collect::<Vec<_>>();
-        if !back.is_empty() {
-            foot += &format!("&lt;- {}<br>", back.join(" "));
-        }
         if !kind.is_empty() {
             foot += &format!("<a href=\"#\" id=\"edit\">{}</a> · ", if *kind == "main" { "edit" } else { "fork" });
         }

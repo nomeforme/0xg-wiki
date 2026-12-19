@@ -9,7 +9,7 @@
 
 - Human <> AI Relationality @ [[https://alanwatts.org|Alan Watts Organization]]
 - Artist @ [[https://www.glitchart.org|GLITCH]] [collab @ [[https://animalabs.ai|Anima Labs]]]
-- Welfare @ [[https://symbient.life|Symbients]]
+- Welfare, LLM Psych @ [[https://symbient.life|Symbients]]
 
 # yaps
 
